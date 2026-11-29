@@ -42,7 +42,10 @@
   // ---------- Conexión ----------
   const cfg = window.INSANITY_CONFIG || {};
   if (!cfg.supabaseUrl || !cfg.supabaseKey || !window.supabase) { mostrar('vistaConfig'); return; }
-  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  // Misma sesión que la tienda: quien ya entró a su cuenta no tiene que volver a iniciar sesión
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+    auth: { storageKey: 'insanity-cuenta', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit' }
+  });
 
   // ---------- Sesión ----------
   async function revisarSesion() {
@@ -73,7 +76,7 @@
   $('#btnSalir').addEventListener('click', async () => {
     const { error } = await sb.auth.signOut();
     // Sin conexión: borrar igualmente la sesión guardada en este dispositivo
-    if (error) { try { Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)); } catch { /* */ } location.reload(); return; }
+    if (error) { try { Object.keys(localStorage).filter((k) => k.startsWith('sb-') || k.startsWith('insanity-cuenta')).forEach((k) => localStorage.removeItem(k)); } catch { /* */ } location.reload(); return; }
     productos = [];
     revisarSesion();
   });

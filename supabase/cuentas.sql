@@ -144,6 +144,8 @@ begin
   insert into public.clientes (id, nombre, celular, correo, acepta_promos)
   values (uid, v_nombre, cel, left(v_correo, 160), coalesce(p_promos, false));
 
+  -- Los administradores también son clientes, pero sin código de bienvenida
+  if not public.is_admin() then
   -- Código de bienvenida: uno por celular en toda la vida
   select valor into cfg from public.contenido where clave = 'vip';
   dias := nullif(cfg->>'dias_validez', '')::integer;
@@ -179,6 +181,7 @@ begin
   if cod is not null then
     update public.clientes set codigo_bienvenida = cod where id = uid;
   end if;
+  end if; -- fin: no es administrador
 
   -- Quien acepta promociones queda en la Lista VIP (la lista de difusión)
   if coalesce(p_promos, false) then

@@ -167,6 +167,7 @@
   const cuentasActivas = !!sb;
   let sesion = null;   // sesión de Supabase Auth
   let cuenta = null;   // { perfil, bienvenida } desde mi_cuenta()
+  let esAdmin = false; // la cuenta tiene permisos de administrador (ve el botón del panel)
   // Sin Supabase (modo local) la tienda funciona como antes, sin cuentas
   const cuentaLista = () => !cuentasActivas || !!(sesion && cuenta?.perfil);
   const CODIGOS_ERROR = /CUENTA_REQUERIDA|PERFIL_INCOMPLETO|CELULAR_EN_USO|CELULAR_INVALIDO|NOMBRE_INVALIDO|INTENTA_LUEGO|CUPON_YA_USADO|CUPON_NO_VALIDO|CUPON_PERSONAL|VIP_INACTIVO|CORREO_INVALIDO/;
@@ -200,7 +201,8 @@
     if (cargandoCuenta) return cargandoCuenta;
     cargandoCuenta = (async () => {
       errorPerfil = null;
-      if (!sesion) { cuenta = null; return; }
+      if (!sesion) { cuenta = null; esAdmin = false; return; }
+      revisarAdmin();
       try { cuenta = await rpc('mi_cuenta'); } catch (err) { console.warn('[Insanity] No se pudo leer la cuenta:', err.message); cuenta = null; return; }
       if (cuenta && !cuenta.perfil) {
         const m = sesion.user?.user_metadata || {};
@@ -211,6 +213,22 @@
       }
     })().finally(() => { cargandoCuenta = null; });
     return cargandoCuenta;
+  }
+  // ¿Esta cuenta es administradora? (la base solo deja a cada usuario ver su propio registro)
+  async function revisarAdmin() {
+    const uid = sesion?.user?.id;
+    if (!uid) { esAdmin = false; pintarAdmin(); return; }
+    try {
+      const token = await tokenActual();
+      const r = await fetch(`${urlBase}/rest/v1/admins?select=user_id&user_id=eq.${encodeURIComponent(uid)}`, {
+        headers: { apikey: cfgSb.supabaseKey, Authorization: `Bearer ${token}` }
+      });
+      esAdmin = r.ok && (await r.json()).length > 0;
+    } catch { esAdmin = false; }
+    pintarAdmin();
+  }
+  function pintarAdmin() {
+    $$('[data-solo-admin]').forEach((el) => { el.hidden = !(sesion && esAdmin); });
   }
   const authListo = sb ? (async () => {
     try {
@@ -1139,6 +1157,8 @@
     if (btn) { btn.classList.toggle('active', dentro); btn.setAttribute('aria-label', dentro ? `Mi cuenta (${primerNombre()})` : 'Entrar o crear cuenta'); btn.title = dentro ? 'Mi cuenta' : 'Entrar o crear cuenta'; }
     $$('.menu-cuenta').forEach((el) => { el.textContent = dentro ? `Mi cuenta (${primerNombre()})` : 'Entrar / Crear cuenta'; });
     const pie = $('#vipPie'); if (pie) pie.hidden = !invitacionActiva || !!sesion;
+    if (!sesion) esAdmin = false;
+    pintarAdmin();
   }
   if (!cuentasActivas) { $('#btnCuenta')?.setAttribute('hidden', ''); $$('.menu-cuenta').forEach((el) => { el.hidden = true; }); }
 
@@ -1810,34 +1830,8 @@
     toast(numeroPedido ? `¡Pedido #${numeroPedido} listo! Envía el mensaje en WhatsApp. Puedes seguirlo en «Mis pedidos».` : '¡Pedido listo! Envía el mensaje en WhatsApp para confirmarlo.');
   });
 
-  // ---------- Acceso secreto al panel ----------
-  // Tocar 5 veces seguidas el logo del pie de página abre admin.html.
-  // La seguridad real sigue estando en el inicio de sesión y en la base de datos.
-  const logoPie = $('.footer-logo');
-  if (logoPie) {
-    let toques = 0, reinicio;
-    logoPie.addEventListener('click', () => {
-      toques += 1;
-      clearTimeout(reinicio);
-      reinicio = setTimeout(() => { toques = 0; }, 1500);
-      if (toques >= 5) {
-        toques = 0;
-        navigator.vibrate?.(40);
-        location.href = 'admin.html';
-      }
-    });
-    // Si este dispositivo ya tiene sesión iniciada en el panel, mostrar un acceso discreto
-    try {
-      const conSesion = Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
-      if (conSesion) {
-        const a = document.createElement('a');
-        a.href = 'admin.html';
-        a.className = 'footer-admin';
-        a.textContent = 'Panel';
-        logoPie.closest('.footer-inner')?.appendChild(a);
-      }
-    } catch { /* sin almacenamiento */ }
-  }
+  // El panel de administración se abre desde «Mi cuenta» o el menú lateral,
+  // y solo lo ven las cuentas con permisos de administrador.
 
   // ---------- Guía de tallas ----------
   const guiaModal = $('#guiaModal');

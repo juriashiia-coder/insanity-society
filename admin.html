@@ -35,7 +35,7 @@
     <!-- Estado: login -->
     <section id="vistaLogin" class="admin-card admin-centro hidden">
       <h1>Panel de administración</h1>
-      <p class="admin-sub">Solo para administradores de Insanity Society.</p>
+      <p class="admin-sub">Solo para administradores de Insanity Society. Si ya iniciaste sesión en la tienda con tu cuenta de administrador, entras directo desde «Mi cuenta» → Panel de administración.</p>
       <form id="formLogin" class="admin-form" novalidate>
         <div class="form-row">
           <label for="loginEmail">Correo</label>
@@ -48,12 +48,14 @@
         <p id="loginError" class="admin-error hidden" role="alert"></p>
         <button class="btn-primario btn-bloque" type="submit">Entrar</button>
       </form>
+      <p class="admin-sub"><a href="index.html">← Volver a la tienda</a></p>
     </section>
 
     <!-- Estado: sin permisos -->
     <section id="vistaSinPermiso" class="admin-card admin-centro hidden">
       <h1>Sin permisos</h1>
-      <p>Esta cuenta inició sesión, pero no está registrada como administradora. Ejecuta <code>supabase/hacerme-admin.sql</code> con este correo.</p>
+      <p>Esta cuenta no tiene permisos de administrador.</p>
+      <p class="admin-sub"><a href="index.html">← Volver a la tienda</a></p>
     </section>
 
     <!-- Estado: panel -->
