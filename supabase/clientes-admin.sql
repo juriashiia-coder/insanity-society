@@ -4,6 +4,7 @@
 -- Crea dos funciones que solo pueden usar los administradores:
 --   · admin_cambiar_celular: cambia el celular de una cuenta (y en la Lista VIP y su código).
 --   · admin_borrar_cuenta:   borra la cuenta de un cliente que lo pidió.
+--   · admin_cambiar_correo:  cambia el correo de una cuenta (cliente que perdió el acceso a su correo).
 -- Se puede ejecutar varias veces sin problema.
 -- =========================================================
 
@@ -84,3 +85,35 @@ $$;
 comment on function public.admin_borrar_cuenta(uuid) is 'Insanity [clientes-admin]';
 revoke all on function public.admin_borrar_cuenta(uuid) from public, anon;
 grant execute on function public.admin_borrar_cuenta(uuid) to authenticated;
+
+-- ---------- Cambiar el correo de una cuenta ----------
+-- Para el cliente que perdió el acceso a su correo y no recuerda la contraseña: te escribe por
+-- WhatsApp desde su número registrado, cambias aquí el correo y él recupera la contraseña con el nuevo.
+create or replace function public.admin_cambiar_correo(p_cliente uuid, p_correo text)
+returns jsonb
+language plpgsql security definer
+set search_path = public, auth
+as $$
+declare
+  v text := lower(trim(coalesce(p_correo, '')));
+  anterior text;
+  proveedores jsonb;
+begin
+  if not public.is_admin() then raise exception 'SIN_PERMISO'; end if;
+  if v !~ '^[^@\s]+@[^@\s]+\.[^@\s]{2,}$' or length(v) > 160 then raise exception 'CORREO_INVALIDO'; end if;
+  if exists (select 1 from public.admins where user_id = p_cliente) then raise exception 'ES_ADMIN'; end if;
+  select lower(email), raw_app_meta_data -> 'providers' into anterior, proveedores from auth.users where id = p_cliente for update;
+  if not found then raise exception 'CLIENTE_NO_EXISTE'; end if;
+  if anterior = v then return jsonb_build_object('anterior', anterior, 'nuevo', v); end if;
+  if proveedores is not null and not (proveedores ? 'email') then raise exception 'CUENTA_GOOGLE'; end if;
+  if exists (select 1 from auth.users where lower(email) = v and id <> p_cliente) then raise exception 'CORREO_EN_USO'; end if;
+
+  update auth.users set email = v, updated_at = now() where id = p_cliente;   -- su perfil se actualiza solo
+  update auth.identities set identity_data = identity_data || jsonb_build_object('email', v), updated_at = now()
+   where user_id = p_cliente and provider = 'email';
+  return jsonb_build_object('anterior', anterior, 'nuevo', v);
+end;
+$$;
+comment on function public.admin_cambiar_correo(uuid, text) is 'Insanity [clientes-admin]';
+revoke all on function public.admin_cambiar_correo(uuid, text) from public, anon;
+grant execute on function public.admin_cambiar_correo(uuid, text) to authenticated;

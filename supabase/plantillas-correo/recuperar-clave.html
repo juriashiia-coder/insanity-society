@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Crea una contraseña nueva · Insanity Society</title>
+</head>
+<body style="margin:0;padding:0;background-color:#070707;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#070707;">Crea una contraseña nueva para tu cuenta de Insanity Society.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#070707;">
+    <tr>
+      <td align="center" style="padding:32px 14px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#121212;border:1px solid #2a1214;border-radius:14px;overflow:hidden;">
+
+          <!-- Franja superior -->
+          <tr><td style="height:4px;line-height:4px;font-size:0;background-color:#8a252b;background-image:linear-gradient(90deg,#1a0204,#8a252b,#1a0204);">&nbsp;</td></tr>
+
+          <!-- Encabezado -->
+          <tr>
+            <td align="center" style="padding:34px 28px 10px;background-color:#0d0d0d;">
+              <img src="https://insanitysociety.com/img/favicon-192.png" width="72" height="72" alt="Insanity Society" style="display:block;border:0;border-radius:50%;margin:0 auto 14px;">
+              <div style="font-family:Impact,'Arial Black','Helvetica Neue',Arial,sans-serif;font-size:22px;letter-spacing:6px;color:#8a252b;text-transform:uppercase;">Insanity Society</div>
+              <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:4px;color:#6f6f6f;text-transform:uppercase;padding-top:6px;">Fuerza · Disciplina · Dolor y gloria</div>
+            </td>
+          </tr>
+
+          <!-- Contenido -->
+          <tr>
+            <td style="padding:26px 34px 8px;background-color:#121212;">
+              <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:3px;color:#9a5f63;text-transform:uppercase;padding-bottom:8px;">Seguridad de tu cuenta</div>
+              <h1 style="margin:0 0 18px;font-family:Impact,'Arial Black','Helvetica Neue',Arial,sans-serif;font-weight:normal;font-size:30px;line-height:1.1;letter-spacing:1px;color:#f2f2f2;text-transform:uppercase;">Crea una contraseña nueva</h1>
+              <p style="margin:0 0 18px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#bdbdbd;">Recibimos una solicitud para cambiar la contraseña de tu cuenta. Toca el botón para crear una nueva.</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0b0b0b;border:1px solid #262626;border-radius:10px;">
+                <tr><td style="padding:14px 18px 6px;font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:2px;color:#9a5f63;text-transform:uppercase;">Cuenta</td></tr>
+                <tr><td style="padding:0 18px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#ffffff;word-break:break-word;">{{ .Email }}</td></tr>
+              </table>
+
+              <!-- Botón -->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:28px auto 10px;">
+                <tr>
+                  <td align="center" style="border-radius:8px;background-color:#3a060a;background-image:linear-gradient(90deg,#1a0204,#3a060a);border:1px solid #8a252b;">
+                    <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:15px 34px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;letter-spacing:2px;color:#ffffff;text-decoration:none;text-transform:uppercase;">Crear contraseña nueva</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 22px;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6f6f6f;">El enlace funciona una sola vez y vence en poco tiempo.<br>Si el botón no funciona, copia este enlace en tu navegador:<br><a href="{{ .ConfirmationURL }}" style="color:#9a5f63;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+            </td>
+          </tr>
+
+          <!-- Aviso -->
+          <tr>
+            <td style="padding:0 34px 28px;background-color:#121212;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-left:3px solid #8a252b;background-color:#1a0d0e;border-radius:6px;">
+                <tr>
+                  <td style="padding:14px 16px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.55;color:#c9a3a5;"><strong style="color:#f2f2f2;">¿No lo pediste tú?</strong> Ignora este correo: tu contraseña sigue igual. Si te llegan muchos sin haberlos pedido, escríbenos por WhatsApp.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Pie -->
+          <tr>
+            <td align="center" style="padding:20px 28px 26px;background-color:#0d0d0d;border-top:1px solid #1f1f1f;">
+              <div style="font-family:Impact,'Arial Black',Arial,sans-serif;font-size:13px;letter-spacing:4px;color:#8a252b;text-transform:uppercase;">No es solo ropa. Es un manifiesto.</div>
+              <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#5f5f5f;padding-top:10px;line-height:1.6;">
+                <a href="https://insanitysociety.com" style="color:#8d8d8d;text-decoration:none;">insanitysociety.com</a> &nbsp;·&nbsp;
+                <a href="https://wa.me/573241457674" style="color:#8d8d8d;text-decoration:none;">WhatsApp +57 324 145 7674</a><br>
+                Recibes este correo porque se pidió cambiar la contraseña de tu cuenta de Insanity Society.
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

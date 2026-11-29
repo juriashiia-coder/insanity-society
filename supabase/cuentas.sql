@@ -316,6 +316,26 @@ comment on function public.cambiar_mi_celular(text) is 'Insanity [cuentas]';
 revoke all on function public.cambiar_mi_celular(text) from public, anon;
 grant execute on function public.cambiar_mi_celular(text) to authenticated;
 
+-- Cuando cambia el correo de una cuenta (lo confirma el cliente o lo cambia un administrador),
+-- se actualiza también en su perfil y en la Lista VIP.
+create or replace function public.sincronizar_correo()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if new.email is distinct from old.email and new.email is not null then
+    update public.clientes set correo = left(lower(new.email), 160) where id = new.id;
+    update public.suscriptores s set correo = left(lower(new.email), 120)
+      from public.clientes c where c.id = new.id and s.celular = c.celular;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists sincronizar_correo on auth.users;
+create trigger sincronizar_correo after update of email on auth.users
+  for each row execute function public.sincronizar_correo();
+
 -- Borrar mi cuenta: acceso y datos personales; los pedidos se conservan en el historial de ventas
 create or replace function public.borrar_mi_cuenta()
 returns boolean

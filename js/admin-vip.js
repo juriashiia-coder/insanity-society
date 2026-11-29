@@ -193,6 +193,7 @@
         </div>
         <div class="admin-item-acciones">
           <button type="button" class="btn-secundario" data-cli-accion="celular">Cambiar celular</button>
+          ${c.id === miId ? '' : '<button type="button" class="btn-secundario" data-cli-accion="correo">Cambiar correo</button>'}
           ${c.id === miId ? '' : '<button type="button" class="btn-secundario admin-peligro" data-cli-accion="borrar">Borrar cuenta</button>'}
         </div>
       </article>`;
@@ -208,11 +209,15 @@
     CELULAR_EN_USO: 'Ese celular ya pertenece a otra cuenta.',
     CLIENTE_NO_EXISTE: 'Esa cuenta ya no existe. Recarga la lista.',
     NO_PUEDES_BORRARTE: 'No puedes borrar tu propia cuenta desde aquí.',
-    ES_ADMIN: 'Esa es una cuenta de administrador y no se puede borrar desde el panel.'
+    ES_ADMIN: 'Esa es una cuenta de administrador: no se puede cambiar ni borrar desde el panel.',
+    CELULAR_RESERVADO: 'Ese celular lo dejó otra cuenta hace menos de 30 días: todavía está reservado.',
+    CORREO_INVALIDO: 'Ese correo no es válido.',
+    CORREO_EN_USO: 'Ese correo ya pertenece a otra cuenta.',
+    CUENTA_GOOGLE: 'Esa cuenta entra con Google: su correo lo maneja Google y no se puede cambiar aquí.'
   };
   function errorCli(err) {
     const m = err?.message || '';
-    if (/admin_cambiar_celular|admin_borrar_cuenta/.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar esta función: ejecuta supabase/clientes-admin.sql en Supabase (SQL Editor).';
+    if (/admin_cambiar_celular|admin_borrar_cuenta|admin_cambiar_correo/.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar esta función: ejecuta supabase/clientes-admin.sql en Supabase (SQL Editor).';
     const cod = Object.keys(ERRORES_CLI).find((k) => m.includes(k));
     return cod ? ERRORES_CLI[cod] : core.traducir(err);
   }
@@ -229,6 +234,15 @@
       btn.disabled = false;
       if (error) { core.errorEn('#cliError', errorCli(error)); return; }
       core.toast(`Celular de ${c.nombre} cambiado a ${celBonito(data.nuevo)}.`);
+      cargar();
+    } else if (btn.dataset.cliAccion === 'correo') {
+      const nuevo = window.prompt(`Nuevo correo para ${c.nombre} (actual: ${c.correo || 'sin correo'}).\n\nHazlo solo si te escribió por WhatsApp desde su número registrado (${celBonito(c.celular)}).`, '');
+      if (nuevo === null || !nuevo.trim()) return;
+      btn.disabled = true;
+      const { data, error } = await core.sb.rpc('admin_cambiar_correo', { p_cliente: c.id, p_correo: nuevo });
+      btn.disabled = false;
+      if (error) { core.errorEn('#cliError', errorCli(error)); return; }
+      core.toast(`Correo de ${c.nombre} cambiado a ${data.nuevo}. Ya puede recuperar su contraseña con ese correo.`);
       cargar();
     } else {
       const escrito = window.prompt(`Vas a BORRAR la cuenta de ${c.nombre} (${c.correo || celBonito(c.celular)}).\n\nSe eliminan su acceso, sus datos y su inscripción en la Lista VIP. Sus pedidos se conservan. No se puede deshacer.\n\nPara confirmar, escribe BORRAR:`, '');

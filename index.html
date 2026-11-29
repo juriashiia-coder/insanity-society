@@ -528,6 +528,8 @@
             <button class="btn-primario btn-bloque" type="submit">Enviar enlace</button>
             <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
           </form>
+          <p class="cuenta-cambiar"><a class="link-btn" href="#" data-wa-recuperar target="_blank" rel="noopener">¿Perdiste el acceso a tu correo?</a></p>
+          <p class="cuenta-ayuda cuenta-ayuda--centro">Escríbenos por WhatsApp desde el número registrado en tu cuenta y te ayudamos a cambiar el correo.</p>
           <p class="cuenta-cambiar"><button type="button" class="link-btn" data-ir="ingreso">Volver a entrar</button></p>
         </div>
 
@@ -601,6 +603,13 @@
             <label><span>WhatsApp</span><input name="celular" type="tel" inputmode="tel" autocomplete="tel" placeholder="3XX XXX XXXX" required /></label>
             <p class="cuenta-ayuda" data-ayuda-celular></p>
             <button class="btn-secundario btn-bloque" type="submit">Cambiar WhatsApp</button>
+            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
+          </form>
+          <form class="cuenta-form cuenta-form-celular" data-form="correo" novalidate>
+            <label><span>Correo</span><input name="correo" type="email" autocomplete="email" maxlength="160" required /></label>
+            <label><span>Tu contraseña actual</span><input name="clave" type="password" autocomplete="current-password" /></label>
+            <p class="cuenta-ayuda" data-ayuda-correo>Te enviaremos un enlace al correo nuevo. El cambio se aplica cuando lo abras.</p>
+            <button class="btn-secundario btn-bloque" type="submit">Cambiar correo</button>
             <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
           </form>
           <p class="cuenta-cambiar"><button type="button" class="link-btn" data-ir="cuenta">← Volver</button></p>

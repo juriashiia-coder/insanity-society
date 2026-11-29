@@ -1332,6 +1332,7 @@
         else if (tipo === 'editar') await guardarPerfil(form);
         else if (tipo === 'celular') await cambiarCelular(form);
         else if (tipo === 'borrar') await borrarCuenta(form);
+        else if (tipo === 'correo') await cambiarCorreo(form);
       } catch (err) { console.warn('[Insanity] Cuenta:', err); decirEn(form, errorAuth(err)); }
     });
   }));
@@ -1415,6 +1416,32 @@
       : 'Puedes cambiarlo una vez cada 30 días. Tu número anterior queda reservado 30 días y luego se libera.';
     fc.celular.disabled = !!bloqueado;
     $('button[type=submit]', fc).disabled = !!bloqueado;
+    // Correo: solo en cuentas con contraseña (el de Google lo maneja Google)
+    const fm = $('[data-form="correo"]', cuentaModal);
+    fm.hidden = !conClave();
+    fm.correo.value = sesion?.user?.email || '';
+    fm.clave.value = '';
+    const pendiente = sesion?.user?.new_email;
+    $('[data-ayuda-correo]', cuentaModal).textContent = pendiente
+      ? `Tienes un cambio pendiente a ${pendiente}: abre el enlace que te enviamos a ese correo (revisa Spam).`
+      : 'Te enviaremos un enlace al correo nuevo. El cambio se aplica cuando lo abras.';
+  }
+  async function cambiarCorreo(form) {
+    const correo = form.correo.value.trim().toLowerCase();
+    if (!correoValido(correo)) { decirEn(form, 'Escribe un correo válido.'); form.correo.focus(); return; }
+    if (correo === (sesion?.user?.email || '').toLowerCase()) { decirEn(form, 'Ese ya es tu correo.', 'aviso'); return; }
+    if (!form.clave.value) { decirEn(form, 'Escribe tu contraseña actual.'); form.clave.focus(); return; }
+    const ok = await sb.auth.signInWithPassword({ email: sesion.user.email, password: form.clave.value });
+    if (ok.error) { decirEn(form, /invalid/i.test(ok.error.message || '') ? 'La contraseña no es correcta.' : errorAuth(ok.error)); return; }
+    const { data, error } = await sb.auth.updateUser({ email: correo }, { emailRedirectTo: vistaUrl });
+    if (error) {
+      const t = `${error.code || ''} ${error.message || ''}`.toLowerCase();
+      decirEn(form, t.includes('already') || t.includes('email_exists') ? 'Ese correo ya pertenece a otra cuenta.' : errorAuth(error));
+      return;
+    }
+    if (data?.user) sesion = { ...sesion, user: data.user };
+    form.clave.value = '';
+    decirEn(form, `Listo. Te enviamos un enlace a ${correo}: ábrelo para confirmar el cambio (revisa Spam).`, 'ok');
   }
   async function guardarPerfil(form) {
     const nombre = form.nombre.value.trim().replace(/\s+/g, ' ');
@@ -1457,6 +1484,13 @@
     await salir();
     toast('Tu cuenta fue borrada. Gracias por haber sido parte de la Sociedad.');
   }
+  // ¿Perdió el acceso a su correo? Que escriba desde su número registrado (eso prueba que es el dueño)
+  cuentaModal?.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-wa-recuperar]'); if (!a) return;
+    const escrito = $('[data-form="recuperar"]', cuentaModal)?.correo.value.trim();
+    const texto = `Hola, perdí el acceso al correo de mi cuenta de Insanity Society y necesito cambiarlo. Te escribo desde el número registrado en mi cuenta.${escrito ? ` Mi correo anterior es: ${escrito}` : ''}`;
+    a.href = `https://wa.me/${numeroWa}?text=${encodeURIComponent(texto)}`;
+  });
   async function entrarConGoogle() {
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: vistaUrl } });
     if (error) toast(errorAuth(error));
@@ -1494,6 +1528,7 @@
     if (tipoEnlace || errorEnlace || /access_token=/.test(location.hash)) history.replaceState(history.state, '', location.pathname + (leerHash().id !== 'home' && !/=/.test(location.hash) ? location.hash : ''));
     if (errorEnlace) { abrirCuenta('ingreso'); decirEn($('[data-form="ingreso"]', cuentaModal), 'El enlace venció o ya se usó. Entra con tu correo y contraseña, o pide uno nuevo en «¿Olvidaste tu contraseña?».'); return; }
     if (tipoEnlace === 'recovery' && sesion) { abrirCuenta('nueva-clave'); return; }
+    if (tipoEnlace === 'email_change' && sesion) { await cargarCuenta(); pintarCuenta(); toast(`Listo: tu correo ahora es ${sesion.user.email}.`); return; }
     if (sesion && (!cuenta?.perfil || nuevaCuenta)) { await despuesDeEntrar(); return; }
     if (sesion && cuenta?.perfil) { ejecutarPendiente(); if (tipoEnlace) toast(`¡Hola, ${primerNombre()}!`); return; }
     // Invitación automática: a los 15 s o al bajar más de la mitad de la página.
