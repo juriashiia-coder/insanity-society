@@ -1002,3 +1002,11 @@ html.con-intro, html.con-intro body { overflow: hidden; }
 }
 .intro.sin-autoplay .intro-entrar { display: inline-block; }
 @keyframes intro-aparecer { to { opacity: 1; } }
+
+/* Editar perfil y borrar cuenta */
+.cuenta-form-celular { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.cuenta-ayuda { color: #8d8d8d; font-size: .78rem; margin: -.2rem 0 .2rem; line-height: 1.4; }
+.cuenta-modal .link-peligro { color: #ff8a8a; }
+.cuenta-modal .link-peligro:hover { color: #ffb3b3; }
+.btn-peligro { box-shadow: inset 0 0 0 1px #ff8a8a; }
+.cuenta-form button:disabled, .cuenta-form input:disabled { opacity: .5; cursor: not-allowed; }

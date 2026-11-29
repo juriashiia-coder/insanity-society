@@ -1,6 +1,6 @@
 -- =========================================================
 -- INSANITY SOCIETY — Gestión de clientes desde el panel
--- Ejecuta este archivo completo en Supabase → SQL Editor (después de cuentas.sql).
+-- Ejecuta este archivo completo en Supabase → SQL Editor (DESPUÉS de cuentas.sql: usa sus funciones).
 -- Crea dos funciones que solo pueden usar los administradores:
 --   · admin_cambiar_celular: cambia el celular de una cuenta (y en la Lista VIP y su código).
 --   · admin_borrar_cuenta:   borra la cuenta de un cliente que lo pidió.
@@ -27,7 +27,11 @@ begin
   if exists (select 1 from public.clientes where celular = cel and id <> p_cliente) then
     raise exception 'CELULAR_EN_USO';
   end if;
+  if public.celular_reservado(cel, p_cliente) then raise exception 'CELULAR_RESERVADO'; end if;
 
+  -- El número anterior queda reservado 30 días (igual que cuando el cliente lo cambia)
+  perform public.reservar_celular(anterior, p_cliente);
+  delete from public.celulares_reservados where celular = cel and cliente_id = p_cliente;
   update public.clientes set celular = cel where id = p_cliente;
 
   -- Lista VIP: se mueve su inscripción al número nuevo (si el número nuevo no estaba ya inscrito)
@@ -38,7 +42,7 @@ begin
   -- Su código de bienvenida queda ligado al número nuevo, para que nadie que se registre
   -- después con el número viejo lo herede.
   update public.cupones set celular_vip = cel
-   where celular_vip = anterior and (cliente_id = p_cliente or cliente_id is null);
+   where celular_vip = anterior and cliente_id = p_cliente;
 
   return jsonb_build_object('anterior', anterior, 'nuevo', cel);
 end;

@@ -580,10 +580,45 @@
           <div class="cuenta-codigo"></div>
           <div class="cuenta-botones">
             <a class="btn-secundario btn-bloque" href="#mispedidos" data-cerrar-cuenta>Mis pedidos</a>
+            <button type="button" class="btn-secundario btn-bloque" data-ir="editar">Editar perfil</button>
             <a class="btn-secundario btn-bloque btn-panel-admin" href="admin.html" data-solo-admin hidden>Panel de administración</a>
             <button type="button" class="link-btn" data-salir>Cerrar sesión</button>
           </div>
-          <p class="cuenta-nota">¿Necesitas cambiar tu celular o borrar tu cuenta? Escríbenos por WhatsApp.</p>
+          <p class="cuenta-nota">¿Necesitas ayuda con tu cuenta? Escríbenos por WhatsApp.</p>
+        </div>
+
+        <!-- Editar perfil -->
+        <div class="cuenta-vista" data-vista="editar" hidden>
+          <p class="vip-eyebrow">Mi cuenta</p>
+          <p class="vip-titulo">Editar perfil</p>
+          <form class="cuenta-form" data-form="editar" novalidate>
+            <label><span>Nombre y apellido</span><input name="nombre" type="text" autocomplete="name" maxlength="80" required /></label>
+            <label class="check-row cuenta-check"><input type="checkbox" name="promos" /><span>Quiero enterarme primero de lanzamientos, preventas y promociones por WhatsApp o correo.</span></label>
+            <button class="btn-primario btn-bloque" type="submit">Guardar cambios</button>
+            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
+          </form>
+          <form class="cuenta-form cuenta-form-celular" data-form="celular" novalidate>
+            <label><span>WhatsApp</span><input name="celular" type="tel" inputmode="tel" autocomplete="tel" placeholder="3XX XXX XXXX" required /></label>
+            <p class="cuenta-ayuda" data-ayuda-celular></p>
+            <button class="btn-secundario btn-bloque" type="submit">Cambiar WhatsApp</button>
+            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
+          </form>
+          <p class="cuenta-cambiar"><button type="button" class="link-btn" data-ir="cuenta">← Volver</button></p>
+          <p class="cuenta-cambiar"><button type="button" class="link-btn link-peligro" data-ir="borrar">Borrar mi cuenta</button></p>
+        </div>
+
+        <!-- Borrar mi cuenta -->
+        <div class="cuenta-vista" data-vista="borrar" hidden>
+          <p class="vip-eyebrow">Mi cuenta</p>
+          <p class="vip-titulo">Borrar mi cuenta</p>
+          <p class="vip-texto">Se borran tu acceso, tus datos (nombre, WhatsApp y correo) y tu inscripción a las promociones. Tus pedidos quedan en el historial de la tienda. Esto no se puede deshacer.</p>
+          <form class="cuenta-form" data-form="borrar" novalidate>
+            <label data-con-clave><span>Tu contraseña</span><input name="clave" type="password" autocomplete="current-password" /></label>
+            <label><span>Escribe BORRAR para confirmar</span><input name="confirmar" type="text" autocomplete="off" autocapitalize="characters" /></label>
+            <button class="btn-primario btn-bloque btn-peligro" type="submit">Borrar mi cuenta</button>
+            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
+          </form>
+          <p class="cuenta-cambiar"><button type="button" class="link-btn" data-ir="editar">← Cancelar</button></p>
         </div>
 
         <!-- Cargando -->

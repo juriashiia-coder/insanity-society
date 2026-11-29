@@ -170,7 +170,7 @@
   let esAdmin = false; // la cuenta tiene permisos de administrador (ve el botón del panel)
   // Sin Supabase (modo local) la tienda funciona como antes, sin cuentas
   const cuentaLista = () => !cuentasActivas || !!(sesion && cuenta?.perfil);
-  const CODIGOS_ERROR = /CUENTA_REQUERIDA|PERFIL_INCOMPLETO|CELULAR_EN_USO|CELULAR_INVALIDO|NOMBRE_INVALIDO|INTENTA_LUEGO|CUPON_YA_USADO|CUPON_NO_VALIDO|CUPON_PERSONAL|VIP_INACTIVO|CORREO_INVALIDO/;
+  const CODIGOS_ERROR = /CUENTA_REQUERIDA|PERFIL_INCOMPLETO|CELULAR_EN_USO|CELULAR_INVALIDO|NOMBRE_INVALIDO|INTENTA_LUEGO|CAMBIO_RECIENTE|CELULAR_RESERVADO|ES_ADMIN|CUPON_YA_USADO|CUPON_NO_VALIDO|CUPON_PERSONAL|VIP_INACTIVO|CORREO_INVALIDO/;
   async function tokenActual() {
     if (!sb) return null;
     try { const { data } = await sb.auth.getSession(); sesion = data.session; } catch { /* sin sesión */ }
@@ -1169,6 +1169,8 @@
     const mot = $('.cuenta-motivo', cuentaModal);
     if (mot) { mot.textContent = motivo || ''; mot.hidden = !motivo || !['invitacion', 'registro', 'ingreso'].includes(nombre); }
     if (nombre === 'cuenta') pintarMiCuenta();
+    if (nombre === 'editar') pintarEditar();
+    if (nombre === 'borrar') pintarBorrar();
     if (nombre === 'perfil') {
       const fp = $('[data-form="perfil"]', cuentaModal);
       const m = sesion?.user?.user_metadata || {};
@@ -1227,7 +1229,11 @@
     CELULAR_EN_USO: 'Ese WhatsApp ya tiene una cuenta. Entra con esa cuenta o usa otro número.',
     CELULAR_INVALIDO: 'Escribe tu WhatsApp: celular colombiano de 10 dígitos.',
     NOMBRE_INVALIDO: 'Escribe tu nombre.',
-    INTENTA_LUEGO: 'Hay muchos registros en este momento. Intenta en un minuto.'
+    INTENTA_LUEGO: 'Hay muchos registros en este momento. Intenta en un minuto.',
+    CELULAR_RESERVADO: 'Ese WhatsApp cambió de cuenta hace poco y todavía no está disponible. Usa otro número o escríbenos por WhatsApp.',
+    CELULAR_NO_DISPONIBLE: 'Ese WhatsApp no está disponible: ya tiene una cuenta o cambió de cuenta hace poco. Entra con esa cuenta o usa otro número.',
+    CAMBIO_RECIENTE: 'Ya cambiaste tu WhatsApp hace menos de 30 días. Podrás cambiarlo de nuevo cuando se cumpla ese plazo.',
+    ES_ADMIN: 'Las cuentas de administrador no se pueden borrar desde aquí.'
   };
   function errorAuth(err) {
     const t = `${err?.code || ''} ${err?.message || err || ''}`.toLowerCase();
@@ -1243,7 +1249,7 @@
     return ERRORES_CUENTA[err?.message] || 'Algo salió mal. Intenta de nuevo.';
   }
   function decirEn(form, texto, tipo = 'error') {
-    const m = $('.cuenta-msg', form?.closest('.cuenta-vista') || cuentaModal);
+    const m = (form && $('.cuenta-msg', form)) || $('.cuenta-msg', form?.closest('.cuenta-vista') || cuentaModal);
     if (!m) return;
     m.textContent = texto;
     m.className = `cuenta-msg cupon-msg cupon-msg--${tipo}`;
@@ -1323,6 +1329,9 @@
         else if (tipo === 'recuperar') await recuperar(form);
         else if (tipo === 'nueva-clave') await nuevaClave(form);
         else if (tipo === 'perfil') await completarPerfil(form);
+        else if (tipo === 'editar') await guardarPerfil(form);
+        else if (tipo === 'celular') await cambiarCelular(form);
+        else if (tipo === 'borrar') await borrarCuenta(form);
       } catch (err) { console.warn('[Insanity] Cuenta:', err); decirEn(form, errorAuth(err)); }
     });
   }));
@@ -1337,7 +1346,7 @@
     if (clave.length < 8) { decirEn(form, 'La contraseña debe tener al menos 8 caracteres.'); form.clave.focus(); return; }
     if (!/^3\d{9}$/.test(celular)) { decirEn(form, ERRORES_CUENTA.CELULAR_INVALIDO); form.celular.focus(); return; }
     if (!form.autorizo.checked) { decirEn(form, 'Debes aceptar el uso de tus datos para crear la cuenta.'); return; }
-    if (!(await rpc('celular_disponible', { p_celular: celular }))) { decirEn(form, ERRORES_CUENTA.CELULAR_EN_USO); form.celular.focus(); return; }
+    if (!(await rpc('celular_disponible', { p_celular: celular }))) { decirEn(form, ERRORES_CUENTA.CELULAR_NO_DISPONIBLE); form.celular.focus(); return; }
     const { data, error } = await sb.auth.signUp({
       email: correo, password: clave,
       options: { emailRedirectTo: vistaUrl, data: { nombre, celular, promos: form.promos.checked } }
@@ -1389,6 +1398,64 @@
     } catch (err) { decirEn(form, ERRORES_CUENTA[err.message] || errorAuth(err)); return; }
     nuevaCuenta = true;
     await despuesDeEntrar();
+  }
+  // ----- Editar perfil -----
+  // Regla del 10 %: el código de bienvenida solo se entrega al crear una cuenta nueva;
+  // editar nombre, promociones o WhatsApp nunca da otro (lo garantiza la base de datos).
+  const celularBonito = (n) => String(n || '').replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3');
+  function pintarEditar() {
+    const pf = cuenta?.perfil; if (!pf) return;
+    const fe = $('[data-form="editar"]', cuentaModal), fc = $('[data-form="celular"]', cuentaModal);
+    fe.nombre.value = pf.nombre || '';
+    fe.promos.checked = !!pf.acepta_promos;
+    fc.celular.value = celularBonito(pf.celular);
+    const bloqueado = pf.proximo_cambio_celular && new Date(pf.proximo_cambio_celular) > new Date();
+    $('[data-ayuda-celular]', cuentaModal).textContent = bloqueado
+      ? `Ya cambiaste tu WhatsApp hace poco. Podrás cambiarlo de nuevo desde el ${fechaVence(pf.proximo_cambio_celular)}.`
+      : 'Puedes cambiarlo una vez cada 30 días. Tu número anterior queda reservado 30 días y luego se libera.';
+    fc.celular.disabled = !!bloqueado;
+    $('button[type=submit]', fc).disabled = !!bloqueado;
+  }
+  async function guardarPerfil(form) {
+    const nombre = form.nombre.value.trim().replace(/\s+/g, ' ');
+    if (nombre.length < 3) { decirEn(form, 'Escribe tu nombre y apellido.'); form.nombre.focus(); return; }
+    try { cuenta = await rpc('actualizar_perfil', { p_nombre: nombre, p_promos: form.promos.checked }); }
+    catch (err) { decirEn(form, ERRORES_CUENTA[err.message] || errorAuth(err)); return; }
+    pintarCuenta();
+    decirEn(form, 'Cambios guardados.', 'ok');
+  }
+  async function cambiarCelular(form) {
+    const celular = celularDe(form.celular);
+    if (!/^3\d{9}$/.test(celular)) { decirEn(form, ERRORES_CUENTA.CELULAR_INVALIDO); form.celular.focus(); return; }
+    if (celular === cuenta?.perfil?.celular) { decirEn(form, 'Ese ya es tu WhatsApp.', 'aviso'); return; }
+    if (!window.confirm(`¿Cambiar tu WhatsApp a ${celularBonito(celular)}?\n\nSolo puedes cambiarlo una vez cada 30 días.`)) return;
+    try { cuenta = await rpc('cambiar_mi_celular', { p_celular: celular }); }
+    catch (err) { decirEn(form, err.message === 'CELULAR_EN_USO' ? 'Ese WhatsApp ya pertenece a otra cuenta. Usa otro número.' : (ERRORES_CUENTA[err.message] || errorAuth(err))); return; }
+    pintarCuenta();
+    pintarEditar();
+    decirEn(form, `Listo, tu WhatsApp ahora es ${celularBonito(celular)}.`, 'ok');
+  }
+  // ----- Borrar mi cuenta -----
+  const conClave = () => {
+    const am = sesion?.user?.app_metadata || {};
+    return (am.providers || [am.provider]).includes('email');
+  };
+  function pintarBorrar() {
+    const f = $('[data-form="borrar"]', cuentaModal);
+    f.reset();
+    $('[data-con-clave]', f).hidden = !conClave();
+  }
+  async function borrarCuenta(form) {
+    if (form.confirmar.value.trim().toUpperCase() !== 'BORRAR') { decirEn(form, 'Escribe BORRAR para confirmar.'); form.confirmar.focus(); return; }
+    if (conClave()) {
+      if (!form.clave.value) { decirEn(form, 'Escribe tu contraseña.'); form.clave.focus(); return; }
+      const { error } = await sb.auth.signInWithPassword({ email: sesion.user.email, password: form.clave.value });
+      if (error) { decirEn(form, /invalid/i.test(error.message || '') ? 'La contraseña no es correcta.' : errorAuth(error)); return; }
+    }
+    try { await rpc('borrar_mi_cuenta'); }
+    catch (err) { decirEn(form, ERRORES_CUENTA[err.message] || errorAuth(err)); return; }
+    await salir();
+    toast('Tu cuenta fue borrada. Gracias por haber sido parte de la Sociedad.');
   }
   async function entrarConGoogle() {
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: vistaUrl } });

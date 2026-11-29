@@ -49,6 +49,44 @@ create index if not exists pedidos_cliente_idx on public.pedidos (cliente_id) wh
 alter table public.cupones add column if not exists cliente_id uuid references auth.users (id) on delete set null;
 create index if not exists cupones_cliente_idx on public.cupones (cliente_id) where cliente_id is not null;
 
+-- ---------- 2b) Cambios de celular: números reservados 30 días ----------
+-- Cuando una cuenta cambia de celular, el número anterior queda reservado 30 días:
+-- nadie puede crear una cuenta (ni recibir un código de bienvenida) con él en ese tiempo.
+-- Pasados los 30 días, el registro se desecha y el número queda libre.
+alter table public.clientes add column if not exists celular_cambiado_en timestamptz;
+create table if not exists public.celulares_reservados (
+  celular          text primary key,
+  cliente_id       uuid references auth.users (id) on delete set null,
+  reservado_hasta  timestamptz not null,
+  creado_en        timestamptz not null default now()
+);
+alter table public.celulares_reservados enable row level security;  -- sin políticas: solo lo usan las funciones
+
+create or replace function public.celular_reservado(p_celular text, p_excepto uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.celulares_reservados
+                  where celular = p_celular and reservado_hasta > now()
+                    and cliente_id is distinct from p_excepto);
+$$;
+revoke all on function public.celular_reservado(text, uuid) from public, anon, authenticated;
+
+create or replace function public.reservar_celular(p_celular text, p_cliente uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  delete from public.celulares_reservados where reservado_hasta <= now();   -- se desechan los vencidos
+  insert into public.celulares_reservados (celular, cliente_id, reservado_hasta)
+  values (p_celular, p_cliente, now() + interval '30 days')
+  on conflict (celular) do update set cliente_id = excluded.cliente_id, reservado_hasta = excluded.reservado_hasta, creado_en = now();
+end;
+$$;
+revoke all on function public.reservar_celular(text, uuid) from public, anon, authenticated;
+
 -- ---------- 3) ¿Ese celular ya tiene cuenta? (para avisar antes de registrarse) ----------
 create or replace function public.celular_disponible(p_celular text)
 returns boolean
@@ -60,7 +98,8 @@ declare
 begin
   if cel ~ '^57\d{10}$' then cel := substr(cel, 3); end if;
   if cel !~ '^3\d{9}$' then return false; end if;
-  return not exists (select 1 from public.clientes where celular = cel and id is distinct from auth.uid());
+  return not exists (select 1 from public.clientes where celular = cel and id is distinct from auth.uid())
+     and not public.celular_reservado(cel, auth.uid());
 end;
 $$;
 revoke all on function public.celular_disponible(text) from public;
@@ -88,7 +127,9 @@ begin
   end if;
   return jsonb_build_object(
     'perfil', jsonb_build_object('nombre', cl.nombre, 'celular', cl.celular, 'correo', cl.correo,
-                                 'acepta_promos', cl.acepta_promos, 'creado_en', cl.creado_en),
+                                 'acepta_promos', cl.acepta_promos, 'creado_en', cl.creado_en,
+                                 'proximo_cambio_celular', case when cl.celular_cambiado_en > now() - interval '30 days'
+                                                                then cl.celular_cambiado_en + interval '30 days' end),
     'bienvenida', case when cl.codigo_bienvenida is null then null else jsonb_build_object(
       'codigo', cl.codigo_bienvenida,
       'porcentaje', cu.valor,
@@ -131,10 +172,12 @@ begin
   if exists (select 1 from public.clientes where id = uid) then
     return public.mi_cuenta(); -- ya estaba registrado: no se hace nada más
   end if;
+  delete from public.celulares_reservados where reservado_hasta <= now();  -- se desechan los vencidos
   if cel ~ '^57\d{10}$' then cel := substr(cel, 3); end if;
   if cel !~ '^3\d{9}$' then raise exception 'CELULAR_INVALIDO'; end if;
   if length(v_nombre) < 2 then raise exception 'NOMBRE_INVALIDO'; end if;
   if exists (select 1 from public.clientes where celular = cel) then raise exception 'CELULAR_EN_USO'; end if;
+  if public.celular_reservado(cel, uid) then raise exception 'CELULAR_RESERVADO'; end if;
   -- Freno contra registros masivos automáticos
   if (select count(*) from public.clientes where creado_en > now() - interval '1 minute') >= 30 then
     raise exception 'INTENTA_LUEGO';
@@ -199,6 +242,106 @@ end;
 $$;
 revoke all on function public.registrar_cliente(text, text, boolean) from public;
 grant execute on function public.registrar_cliente(text, text, boolean) to authenticated;
+
+-- ---------- 5b) Editar perfil (el propio cliente) ----------
+-- Regla del 10 %: el código de bienvenida solo se entrega al CREAR una cuenta nueva
+-- (registrar_cliente). Editar nombre, promociones o celular nunca entrega otro código.
+
+-- Nombre y promociones
+create or replace function public.actualizar_perfil(p_nombre text, p_promos boolean)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  cl public.clientes%rowtype;
+  v_nombre text := left(regexp_replace(trim(coalesce(p_nombre, '')), '\s+', ' ', 'g'), 80);
+begin
+  if uid is null then raise exception 'CUENTA_REQUERIDA'; end if;
+  select * into cl from public.clientes where id = uid;
+  if not found then raise exception 'PERFIL_INCOMPLETO'; end if;
+  if length(v_nombre) < 2 then raise exception 'NOMBRE_INVALIDO'; end if;
+  update public.clientes set nombre = v_nombre, acepta_promos = coalesce(p_promos, acepta_promos) where id = uid;
+  if p_promos is true then
+    insert into public.suscriptores (nombre, celular, correo, codigo, origen)
+    values (v_nombre, cl.celular, cl.correo, cl.codigo_bienvenida, 'cuenta')
+    on conflict (celular) do update
+      set nombre = excluded.nombre, correo = coalesce(excluded.correo, suscriptores.correo), activo = true;
+  elsif p_promos is false then
+    delete from public.suscriptores where celular = cl.celular;
+  else
+    update public.suscriptores set nombre = v_nombre where celular = cl.celular;
+  end if;
+  return public.mi_cuenta();
+end;
+$$;
+comment on function public.actualizar_perfil(text, boolean) is 'Insanity [cuentas]';
+revoke all on function public.actualizar_perfil(text, boolean) from public, anon;
+grant execute on function public.actualizar_perfil(text, boolean) to authenticated;
+
+-- Cambiar mi celular: una vez cada 30 días; el número anterior queda reservado 30 días
+create or replace function public.cambiar_mi_celular(p_celular text)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  cl public.clientes%rowtype;
+  cel text := regexp_replace(coalesce(p_celular, ''), '\D', '', 'g');
+begin
+  if uid is null then raise exception 'CUENTA_REQUERIDA'; end if;
+  select * into cl from public.clientes where id = uid for update;
+  if not found then raise exception 'PERFIL_INCOMPLETO'; end if;
+  if cel ~ '^57\d{10}$' then cel := substr(cel, 3); end if;
+  if cel !~ '^3\d{9}$' then raise exception 'CELULAR_INVALIDO'; end if;
+  if cel = cl.celular then return public.mi_cuenta(); end if;
+  if cl.celular_cambiado_en > now() - interval '30 days' then raise exception 'CAMBIO_RECIENTE'; end if;
+  if exists (select 1 from public.clientes where celular = cel and id <> uid) then raise exception 'CELULAR_EN_USO'; end if;
+  if public.celular_reservado(cel, uid) then raise exception 'CELULAR_RESERVADO'; end if;
+
+  perform public.reservar_celular(cl.celular, uid);                                 -- el anterior queda reservado
+  delete from public.celulares_reservados where celular = cel and cliente_id = uid;  -- volver a un número propio
+  update public.clientes set celular = cel, celular_cambiado_en = now() where id = uid;
+  if not exists (select 1 from public.suscriptores where celular = cel) then
+    update public.suscriptores set celular = cel where celular = cl.celular;
+  end if;
+  -- El código de bienvenida sigue siendo de la cuenta (no se crea otro) y pasa al número nuevo
+  update public.cupones set celular_vip = cel where celular_vip = cl.celular and cliente_id = uid;
+  return public.mi_cuenta();
+end;
+$$;
+comment on function public.cambiar_mi_celular(text) is 'Insanity [cuentas]';
+revoke all on function public.cambiar_mi_celular(text) from public, anon;
+grant execute on function public.cambiar_mi_celular(text) to authenticated;
+
+-- Borrar mi cuenta: acceso y datos personales; los pedidos se conservan en el historial de ventas
+create or replace function public.borrar_mi_cuenta()
+returns boolean
+language plpgsql security definer
+set search_path = public, auth
+as $$
+declare
+  uid uuid := auth.uid();
+  cl public.clientes%rowtype;
+  v_correo text;
+begin
+  if uid is null then raise exception 'CUENTA_REQUERIDA'; end if;
+  if public.is_admin() then raise exception 'ES_ADMIN'; end if;
+  select * into cl from public.clientes where id = uid;
+  select lower(email) into v_correo from auth.users where id = uid;
+  delete from public.suscriptores
+   where (cl.celular is not null and celular = cl.celular)
+      or (v_correo is not null and lower(correo) = v_correo);
+  delete from auth.users where id = uid;          -- el perfil se borra solo (cascade)
+  delete from public.clientes where id = uid;
+  return true;
+end;
+$$;
+comment on function public.borrar_mi_cuenta() is 'Insanity [cuentas]';
+revoke all on function public.borrar_mi_cuenta() from public, anon;
+grant execute on function public.borrar_mi_cuenta() to authenticated;
 
 -- ---------- 6) Validar códigos: los personales solo para su dueño ----------
 create or replace function public.validar_cupon(p_codigo text)
