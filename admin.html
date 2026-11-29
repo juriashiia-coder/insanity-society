@@ -63,6 +63,7 @@
       <nav class="panel-nav" id="adminTabs" aria-label="Secciones del panel">
         <div class="admin-grupos">
           <button type="button" class="admin-grupo" data-grupo="pedidos" data-seccion="pedidos">Pedidos <span id="tabPendientes" class="admin-tab-num hidden"></span></button>
+          <button type="button" class="admin-grupo" data-grupo="clientes" data-seccion="clientes">Clientes</button>
           <button type="button" class="admin-grupo" data-grupo="estadisticas" data-seccion="estadisticas">Estadísticas</button>
           <button type="button" class="admin-grupo active" data-grupo="tienda">Tienda</button>
           <button type="button" class="admin-grupo" data-grupo="descuentos">Descuentos</button>
@@ -229,15 +230,6 @@
           </div>
         </form>
 
-        <div class="admin-toolbar vip-lista-head">
-          <h2>Cuentas <span id="cliConteo" class="admin-conteo"></span></h2>
-          <div class="admin-toolbar-acciones">
-            <input id="cliBuscar" type="search" placeholder="Buscar: nombre, celular, correo o código" aria-label="Buscar cuentas" />
-          </div>
-        </div>
-        <div id="cliLista" class="admin-lista" aria-live="polite"></div>
-        <button id="cliMas" class="btn-secundario btn-bloque hidden" type="button">Ver más</button>
-        <p class="admin-hint admin-ayuda">Para borrar una cuenta (si la persona lo pide): Supabase → Authentication → Users → busca el correo → Delete user. Su historial de pedidos se conserva.</p>
 
         <div class="admin-toolbar vip-lista-head">
           <h2>Lista VIP <small class="admin-hint">(aceptaron recibir promociones)</small></h2>
@@ -247,6 +239,19 @@
         </div>
         <div id="vipLista" class="admin-lista" aria-live="polite"></div>
         <button id="vipMas" class="btn-secundario btn-bloque hidden" type="button">Ver más</button>
+      </div>
+
+      <div id="subClientes" class="hidden">
+        <div class="admin-toolbar">
+          <h1>Clientes <span id="cliConteo" class="admin-conteo"></span></h1>
+          <div class="admin-toolbar-acciones">
+            <input id="cliBuscar" type="search" placeholder="Buscar: nombre, celular, correo o código" aria-label="Buscar clientes" />
+          </div>
+        </div>
+        <p id="cliError" class="admin-error hidden" role="alert"></p>
+        <div id="cliLista" class="admin-lista" aria-live="polite"></div>
+        <button id="cliMas" class="btn-secundario btn-bloque hidden" type="button">Ver más</button>
+        <p class="admin-hint admin-ayuda">Antes de cambiar un celular o borrar una cuenta, confirma que quien lo pide es el dueño (que escriba desde el celular registrado o te diga el correo de la cuenta). Al borrar una cuenta se eliminan su acceso, sus datos y su inscripción en la Lista VIP; sus pedidos se conservan en el historial de ventas. Las cuentas de administrador no se pueden borrar desde aquí.</p>
       </div>
 
       <div id="subEmbajadores" class="hidden">

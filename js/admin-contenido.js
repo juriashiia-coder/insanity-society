@@ -120,7 +120,7 @@
   }
 
   // ---------- Pestañas ----------
-  // Barra en dos niveles: grupos (Pedidos, Estadísticas, Tienda, Descuentos, Contenido)
+  // Barra en dos niveles: grupos (Pedidos, Clientes, Estadísticas, Tienda, Descuentos, Contenido)
   // y, debajo, los apartados del grupo abierto. Cada grupo recuerda el último apartado usado.
   const grupoDe = (id) => $(`.admin-subtabs .admin-tab[data-seccion="${id}"]`)?.closest('.admin-subtabs')?.dataset.grupo || id;
   const ultimoDelGrupo = {};
@@ -143,7 +143,7 @@
     $$('.admin-tab').forEach((t) => { const on = t.dataset.seccion === id; t.classList.toggle('active', on); t.setAttribute('aria-current', on ? 'page' : 'false'); });
     $$('.admin-grupo').forEach((g) => g.classList.toggle('active', g.dataset.grupo === grupo));
     $$('.admin-subtabs').forEach((s) => s.classList.toggle('hidden', s.dataset.grupo !== grupo));
-    const vistasPropias = { productos: '#subProductos', pedidos: '#subPedidos', estadisticas: '#subEstadisticas', cupones: '#subCupones', vip: '#subVip', embajadores: '#subEmbajadores', inventario: '#subInventario' };
+    const vistasPropias = { productos: '#subProductos', pedidos: '#subPedidos', estadisticas: '#subEstadisticas', cupones: '#subCupones', vip: '#subVip', clientes: '#subClientes', embajadores: '#subEmbajadores', inventario: '#subInventario' };
     Object.entries(vistasPropias).forEach(([k, sel]) => $(sel).classList.toggle('hidden', k !== id));
     $('#subContenido').classList.toggle('hidden', id in vistasPropias);
     datos = null; original = '';
