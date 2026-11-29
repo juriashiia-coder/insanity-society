@@ -192,9 +192,10 @@
           ${c.codigo_bienvenida ? `<p class="vip-cod"><code>${e(c.codigo_bienvenida)}</code> <span class="vip-est ${est.cls}">${est.txt}</span></p>` : ''}
         </div>
         <div class="admin-item-acciones">
+          ${c.id === miId ? '<p class="admin-hint cli-tuya">Es tu cuenta: edítala desde la tienda, en Mi cuenta → Editar perfil.</p>' : `
           <button type="button" class="btn-secundario" data-cli-accion="celular">Cambiar celular</button>
-          ${c.id === miId ? '' : '<button type="button" class="btn-secundario" data-cli-accion="correo">Cambiar correo</button>'}
-          ${c.id === miId ? '' : '<button type="button" class="btn-secundario admin-peligro" data-cli-accion="borrar">Borrar cuenta</button>'}
+          <button type="button" class="btn-secundario" data-cli-accion="correo">Cambiar correo</button>
+          <button type="button" class="btn-secundario admin-peligro" data-cli-accion="borrar">Borrar cuenta</button>`}
         </div>
       </article>`;
     }).join('') : `<p class="admin-cargando">${clientes.length ? 'Nadie coincide con la búsqueda.' : 'Aún no hay cuentas creadas.'}</p>`;

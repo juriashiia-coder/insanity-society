@@ -593,25 +593,46 @@
         <div class="cuenta-vista" data-vista="editar" hidden>
           <p class="vip-eyebrow">Mi cuenta</p>
           <p class="vip-titulo">Editar perfil</p>
-          <form class="cuenta-form" data-form="editar" novalidate>
-            <label><span>Nombre y apellido</span><input name="nombre" type="text" autocomplete="name" maxlength="80" required /></label>
-            <label class="check-row cuenta-check"><input type="checkbox" name="promos" /><span>Quiero enterarme primero de lanzamientos, preventas y promociones por WhatsApp o correo.</span></label>
-            <button class="btn-primario btn-bloque" type="submit">Guardar cambios</button>
-            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
-          </form>
-          <form class="cuenta-form cuenta-form-celular" data-form="celular" novalidate>
-            <label><span>WhatsApp</span><input name="celular" type="tel" inputmode="tel" autocomplete="tel" placeholder="3XX XXX XXXX" required /></label>
-            <p class="cuenta-ayuda" data-ayuda-celular></p>
-            <button class="btn-secundario btn-bloque" type="submit">Cambiar WhatsApp</button>
-            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
-          </form>
-          <form class="cuenta-form cuenta-form-celular" data-form="correo" novalidate>
-            <label><span>Correo</span><input name="correo" type="email" autocomplete="email" maxlength="160" required /></label>
-            <label><span>Tu contraseña actual</span><input name="clave" type="password" autocomplete="current-password" /></label>
-            <p class="cuenta-ayuda" data-ayuda-correo>Te enviaremos un enlace al correo nuevo. El cambio se aplica cuando lo abras.</p>
-            <button class="btn-secundario btn-bloque" type="submit">Cambiar correo</button>
-            <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
-          </form>
+          <div class="perfil-card">
+            <div class="perfil-fila">
+              <div class="perfil-dato"><span class="perfil-et">Nombre</span><span class="perfil-val" data-pf="nombre"></span></div>
+            </div>
+
+            <div class="perfil-fila">
+              <div class="perfil-dato"><span class="perfil-et">WhatsApp</span><span class="perfil-val" data-pf="celular"></span><span class="perfil-nota" data-pf-nota="celular"></span></div>
+              <button type="button" class="perfil-editar" data-editar="celular">Editar</button>
+            </div>
+            <form class="cuenta-form perfil-form" data-form="celular" hidden novalidate>
+              <label><span>Nuevo WhatsApp</span><input name="celular" type="tel" inputmode="tel" autocomplete="tel" placeholder="3XX XXX XXXX" /></label>
+              <p class="cuenta-ayuda">Puedes cambiarlo una vez cada 30 días. Tu número anterior queda reservado 30 días y luego se libera.</p>
+              <div class="perfil-botones">
+                <button type="button" class="btn-secundario" data-cancelar>Cancelar</button>
+                <button class="btn-primario" type="submit">Guardar</button>
+              </div>
+              <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
+            </form>
+
+            <div class="perfil-fila">
+              <div class="perfil-dato"><span class="perfil-et">Correo</span><span class="perfil-val" data-pf="correo"></span><span class="perfil-nota" data-pf-nota="correo"></span></div>
+              <button type="button" class="perfil-editar" data-editar="correo">Editar</button>
+            </div>
+            <form class="cuenta-form perfil-form" data-form="correo" hidden novalidate>
+              <label><span>Nuevo correo</span><input name="correo" type="email" autocomplete="email" maxlength="160" /></label>
+              <label><span>Tu contraseña actual</span><input name="clave" type="password" autocomplete="current-password" /></label>
+              <p class="cuenta-ayuda">Te enviaremos un enlace al correo nuevo. El cambio se aplica cuando lo abras.</p>
+              <div class="perfil-botones">
+                <button type="button" class="btn-secundario" data-cancelar>Cancelar</button>
+                <button class="btn-primario" type="submit">Guardar</button>
+              </div>
+              <p class="cuenta-msg cupon-msg hidden" role="alert"></p>
+            </form>
+
+            <div class="perfil-fila">
+              <div class="perfil-dato"><span class="perfil-et">Promociones</span><span class="perfil-val perfil-val--suave" data-pf="promos"></span></div>
+              <button type="button" class="perfil-editar" data-promos></button>
+            </div>
+          </div>
+          <p class="cuenta-msg cupon-msg hidden" role="status" data-aviso-perfil></p>
           <p class="cuenta-cambiar"><button type="button" class="link-btn" data-ir="cuenta">← Volver</button></p>
           <p class="cuenta-cambiar"><button type="button" class="link-btn link-peligro" data-ir="borrar">Borrar mi cuenta</button></p>
         </div>

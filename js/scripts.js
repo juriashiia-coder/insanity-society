@@ -1329,7 +1329,6 @@
         else if (tipo === 'recuperar') await recuperar(form);
         else if (tipo === 'nueva-clave') await nuevaClave(form);
         else if (tipo === 'perfil') await completarPerfil(form);
-        else if (tipo === 'editar') await guardarPerfil(form);
         else if (tipo === 'celular') await cambiarCelular(form);
         else if (tipo === 'borrar') await borrarCuenta(form);
         else if (tipo === 'correo') await cambiarCorreo(form);
@@ -1404,28 +1403,57 @@
   // Regla del 10 %: el código de bienvenida solo se entrega al crear una cuenta nueva;
   // editar nombre, promociones o WhatsApp nunca da otro (lo garantiza la base de datos).
   const celularBonito = (n) => String(n || '').replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3');
+  function avisoPerfil(texto = '', tipo = 'ok') {
+    const m = $('[data-aviso-perfil]', cuentaModal); if (!m) return;
+    m.textContent = texto;
+    m.className = texto ? `cuenta-msg cupon-msg cupon-msg--${tipo}` : 'cuenta-msg cupon-msg hidden';
+  }
+  function cerrarEdicion() {
+    $$('.perfil-form', cuentaModal).forEach((f) => { f.hidden = true; f.reset(); const m = $('.cuenta-msg', f); if (m) { m.className = 'cuenta-msg cupon-msg hidden'; m.textContent = ''; } });
+    $$('[data-editar]', cuentaModal).forEach((b) => { b.hidden = b.dataset.bloqueado === '1'; });
+  }
   function pintarEditar() {
     const pf = cuenta?.perfil; if (!pf) return;
-    const fe = $('[data-form="editar"]', cuentaModal), fc = $('[data-form="celular"]', cuentaModal);
-    fe.nombre.value = pf.nombre || '';
-    fe.promos.checked = !!pf.acepta_promos;
-    fc.celular.value = celularBonito(pf.celular);
-    const bloqueado = pf.proximo_cambio_celular && new Date(pf.proximo_cambio_celular) > new Date();
-    $('[data-ayuda-celular]', cuentaModal).textContent = bloqueado
-      ? `Ya cambiaste tu WhatsApp hace poco. Podrás cambiarlo de nuevo desde el ${fechaVence(pf.proximo_cambio_celular)}.`
-      : 'Puedes cambiarlo una vez cada 30 días. Tu número anterior queda reservado 30 días y luego se libera.';
-    fc.celular.disabled = !!bloqueado;
-    $('button[type=submit]', fc).disabled = !!bloqueado;
-    // Correo: solo en cuentas con contraseña (el de Google lo maneja Google)
-    const fm = $('[data-form="correo"]', cuentaModal);
-    fm.hidden = !conClave();
-    fm.correo.value = sesion?.user?.email || '';
-    fm.clave.value = '';
+    const pon = (k, v) => { const el = $(`[data-pf="${k}"]`, cuentaModal); if (el) el.textContent = v; };
+    const nota = (k, v) => { const el = $(`[data-pf-nota="${k}"]`, cuentaModal); if (el) { el.textContent = v; el.hidden = !v; } };
+    const bloquear = (k, si) => { const b = $(`[data-editar="${k}"]`, cuentaModal); if (b) b.dataset.bloqueado = si ? '1' : ''; };
+    pon('nombre', pf.nombre || '');
+    pon('celular', celularBonito(pf.celular));
+    const espera = pf.proximo_cambio_celular && new Date(pf.proximo_cambio_celular) > new Date();
+    nota('celular', espera ? `Podrás cambiarlo de nuevo desde el ${fechaVence(pf.proximo_cambio_celular)}.` : '');
+    bloquear('celular', espera);
+    pon('correo', sesion?.user?.email || pf.correo || '');
     const pendiente = sesion?.user?.new_email;
-    $('[data-ayuda-correo]', cuentaModal).textContent = pendiente
-      ? `Tienes un cambio pendiente a ${pendiente}: abre el enlace que te enviamos a ese correo (revisa Spam).`
-      : 'Te enviaremos un enlace al correo nuevo. El cambio se aplica cuando lo abras.';
+    nota('correo', !conClave() ? 'Entras con Google: este correo lo maneja Google.'
+      : pendiente ? `Cambio pendiente a ${pendiente}: abre el enlace que te enviamos (revisa Spam).` : '');
+    bloquear('correo', !conClave());
+    pon('promos', pf.acepta_promos ? 'Recibes novedades y promociones' : 'No recibes promociones');
+    const bp = $('[data-promos]', cuentaModal); if (bp) bp.textContent = pf.acepta_promos ? 'Quitar' : 'Activar';
+    cerrarEdicion();
   }
+  cuentaModal?.addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-editar]');
+    if (ed) {
+      cerrarEdicion(); avisoPerfil();
+      const f = $(`[data-form="${ed.dataset.editar}"]`, cuentaModal); if (!f) return;
+      ed.hidden = true; f.hidden = false;
+      setTimeout(() => $('input', f)?.focus(), 30);
+      return;
+    }
+    if (e.target.closest('[data-cancelar]')) { cerrarEdicion(); return; }
+    const bp = e.target.closest('[data-promos]');
+    if (bp) {
+      if (bp.disabled) return;
+      bp.disabled = true; avisoPerfil();
+      try {
+        const activar = !cuenta?.perfil?.acepta_promos;
+        cuenta = await rpc('actualizar_perfil', { p_nombre: cuenta.perfil.nombre, p_promos: activar });
+        pintarCuenta(); pintarEditar();
+        avisoPerfil(activar ? 'Listo: serás de los primeros en enterarte de lanzamientos y promociones.' : 'Listo: ya no te enviaremos promociones.');
+      } catch (err) { avisoPerfil(ERRORES_CUENTA[err.message] || errorAuth(err), 'error'); }
+      finally { bp.disabled = false; }
+    }
+  });
   async function cambiarCorreo(form) {
     const correo = form.correo.value.trim().toLowerCase();
     if (!correoValido(correo)) { decirEn(form, 'Escribe un correo válido.'); form.correo.focus(); return; }
@@ -1440,16 +1468,8 @@
       return;
     }
     if (data?.user) sesion = { ...sesion, user: data.user };
-    form.clave.value = '';
-    decirEn(form, `Listo. Te enviamos un enlace a ${correo}: ábrelo para confirmar el cambio (revisa Spam).`, 'ok');
-  }
-  async function guardarPerfil(form) {
-    const nombre = form.nombre.value.trim().replace(/\s+/g, ' ');
-    if (nombre.length < 3) { decirEn(form, 'Escribe tu nombre y apellido.'); form.nombre.focus(); return; }
-    try { cuenta = await rpc('actualizar_perfil', { p_nombre: nombre, p_promos: form.promos.checked }); }
-    catch (err) { decirEn(form, ERRORES_CUENTA[err.message] || errorAuth(err)); return; }
-    pintarCuenta();
-    decirEn(form, 'Cambios guardados.', 'ok');
+    pintarEditar();
+    avisoPerfil(`Te enviamos un enlace a ${correo}: ábrelo para confirmar el cambio (revisa Spam).`);
   }
   async function cambiarCelular(form) {
     const celular = celularDe(form.celular);
@@ -1460,7 +1480,7 @@
     catch (err) { decirEn(form, err.message === 'CELULAR_EN_USO' ? 'Ese WhatsApp ya pertenece a otra cuenta. Usa otro número.' : (ERRORES_CUENTA[err.message] || errorAuth(err))); return; }
     pintarCuenta();
     pintarEditar();
-    decirEn(form, `Listo, tu WhatsApp ahora es ${celularBonito(celular)}.`, 'ok');
+    avisoPerfil(`Listo, tu WhatsApp ahora es ${celularBonito(celular)}.`);
   }
   // ----- Borrar mi cuenta -----
   const conClave = () => {

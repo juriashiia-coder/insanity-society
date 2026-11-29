@@ -375,3 +375,4 @@ select.ped-estado { background: #0f0f0f; border: 1px solid #2f2f2f; color: #fff;
 
 /* Sección Clientes */
 #subClientes .admin-ayuda { margin-top: 1rem; }
+.cli-tuya { max-width: 260px; text-align: right; margin: 0; }
