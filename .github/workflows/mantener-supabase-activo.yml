@@ -1,0 +1,40 @@
+# Mantiene activo el proyecto de Supabase de Insanity Society.
+# En el plan gratis, Supabase pausa los proyectos con poca actividad durante 7 días.
+# Esta tarea consulta la base de datos cada 3 días para que nunca se vea inactiva.
+# Si algún día falla (por ejemplo, porque el proyecto ya estaba pausado),
+# GitHub te avisa por correo para que lo restaures en supabase.com.
+#
+# Usa la misma clave PÚBLICA que ya está en js/config.js (no es secreta).
+
+name: Mantener Supabase activo
+
+on:
+  schedule:
+    - cron: "17 13 */3 * *"   # cada 3 días, 8:17 a. m. hora Colombia
+  workflow_dispatch:           # botón "Run workflow" para probarla a mano
+
+jobs:
+  consultar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://qxmuumafgzjhsmcgifna.supabase.co
+      SUPABASE_KEY: sb_publishable_jNVUGJzLnCi-_XdquTK2Tg_u-LQ7_-S
+    steps:
+      - name: Consultar la base de datos
+        run: |
+          for intento in 1 2 3; do
+            codigo=$(curl -s -o respuesta.json -w "%{http_code}" \
+              "$SUPABASE_URL/rest/v1/productos?select=id&limit=1" \
+              -H "apikey: $SUPABASE_KEY" \
+              -H "Authorization: Bearer $SUPABASE_KEY")
+            echo "Intento $intento: HTTP $codigo"
+            if [ "$codigo" = "200" ]; then
+              echo "Supabase respondió bien. Proyecto activo."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Supabase no respondió (HTTP $codigo). Revisa si el proyecto está pausado en supabase.com y restáuralo."
+          cat respuesta.json || true
+          exit 1
