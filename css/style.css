@@ -1060,3 +1060,17 @@ html.con-intro, html.con-intro body { overflow: hidden; }
 #pagoAcciones[hidden] { display: none; }
 @keyframes pago-girar { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pago-icono[data-icono="espera"] { animation: none; } }
+
+/* ---------- Páginas legales ---------- */
+.legal { max-width: 860px; margin: 1.5rem auto 2.5rem; padding: 2.2rem clamp(1.1rem, 4vw, 2.6rem) 2.6rem; line-height: 1.65; color: #d6d6d6; background: rgba(10,10,10,.82); border: 1px solid #2a2a2a; border-radius: 14px; }
+@media (max-width: 600px) { .legal { margin: 0; border-radius: 0; border-left: 0; border-right: 0; } }
+.legal h1 { font-family: var(--font-title, 'Oswald', sans-serif); color: #fff; font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.15; margin: .2rem 0 .4rem; text-transform: uppercase; }
+.legal h2 { font-family: var(--font-title, 'Oswald', sans-serif); color: #fff; font-size: 1.25rem; margin: 2rem 0 .6rem; text-transform: uppercase; letter-spacing: .02em; }
+.legal-kicker { color: var(--accent-soft); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: .78rem; margin: 0; }
+.legal-fecha { color: #9a9a9a; font-size: .88rem; margin: 0 0 1.4rem; }
+.legal ul { padding-left: 1.2rem; }
+.legal li { margin: .35rem 0; }
+.legal a:not(.btn-secundario) { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.legal strong { color: #fff; }
+.legal-volver { margin-top: 2.5rem; }
+.check-row a { color: #fff; text-decoration: underline; }
