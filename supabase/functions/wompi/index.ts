@@ -43,7 +43,9 @@ async function rpc(nombre: string, args: Record<string, unknown>) {
 // =========================================================
 // AVISO DE PEDIDO PAGADO (WhatsApp y/o correo)
 // Se activa solo con los "secrets" de la función (Edge Functions > Secrets):
-//  * WhatsApp (CallMeBot): AVISO_WHATSAPP_TELEFONO (ej. +573001234567) y AVISO_WHATSAPP_APIKEY
+//  * WhatsApp (GREEN-API): GREENAPI_URL, GREENAPI_ID, GREENAPI_TOKEN y AVISO_WHATSAPP_TELEFONO
+//                          (el número que RECIBE el aviso, ej. +573001234567)
+//  * WhatsApp (CallMeBot): AVISO_WHATSAPP_TELEFONO y AVISO_WHATSAPP_APIKEY
 //  * Telegram:            TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID
 //  * Correo (Resend):      RESEND_API_KEY y AVISO_CORREO (a dónde llega)
 //                          AVISO_CORREO_DESDE es opcional (por defecto onboarding@resend.dev)
@@ -116,6 +118,23 @@ async function enviarWhatsapp(texto: string): Promise<boolean> {
   } catch (e) { console.error('[aviso] WhatsApp falló:', e); return false; }
 }
 
+async function enviarGreenApi(texto: string): Promise<boolean> {
+  const base = env('GREENAPI_URL').replace(/\/+$/, ''), id = env('GREENAPI_ID'), token = env('GREENAPI_TOKEN');
+  const tel = env('AVISO_WHATSAPP_TELEFONO').replace(/\D/g, '');
+  if (!base || !id || !token || !tel) return false;
+  const numero = tel.length === 10 ? '57' + tel : tel; // 3001234567 → 573001234567
+  try {
+    const r = await fetch(`${base}/waInstance${id}/sendMessage/${token}`, {
+      method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatId: `${numero}@c.us`, message: texto }),
+    });
+    const cuerpo = await r.text();
+    if (!r.ok || !/idMessage/.test(cuerpo)) { console.error('[aviso] WhatsApp (GREEN-API) no enviado:', r.status, cuerpo.slice(0, 300)); return false; }
+    return true;
+  } catch (e) { console.error('[aviso] WhatsApp (GREEN-API) falló:', e); return false; }
+}
+
 async function enviarTelegram(texto: string): Promise<boolean> {
   const token = env('TELEGRAM_BOT_TOKEN'), chat = env('TELEGRAM_CHAT_ID');
   if (!token || !chat) return false;
@@ -144,7 +163,7 @@ async function enviarCorreo(asunto: string, html: string, texto: string): Promis
   } catch (e) { console.error('[aviso] Correo falló:', e); return false; }
 }
 
-const hayCanales = () => !!((env('AVISO_WHATSAPP_TELEFONO') && env('AVISO_WHATSAPP_APIKEY')) || (env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')) || (env('RESEND_API_KEY') && env('AVISO_CORREO')));
+const hayCanales = () => !!((env('AVISO_WHATSAPP_TELEFONO') && env('AVISO_WHATSAPP_APIKEY')) || (env('GREENAPI_URL') && env('GREENAPI_ID') && env('GREENAPI_TOKEN') && env('AVISO_WHATSAPP_TELEFONO')) || (env('TELEGRAM_BOT_TOKEN') && env('TELEGRAM_CHAT_ID')) || (env('RESEND_API_KEY') && env('AVISO_CORREO')));
 
 async function avisarPedidoPagado(pedido: number, prueba: boolean) {
   if (!hayCanales()) return;
@@ -153,12 +172,13 @@ async function avisarPedidoPagado(pedido: number, prueba: boolean) {
   const p = r.datos as PedidoAviso | null;
   if (!p) return; // ya se había avisado
   const texto = textoPedido(p, prueba);
-  const [wa, tg, correo] = await Promise.all([
+  const [wa, ga, tg, correo] = await Promise.all([
     enviarWhatsapp(texto),
+    enviarGreenApi(texto),
     enviarTelegram(texto),
     enviarCorreo(`${prueba ? '[PRUEBA] ' : ''}💳 Pedido pagado #${p.id} — ${dinero(p.total)}`, htmlPedido(p, prueba), texto),
   ]);
-  if (!wa && !tg && !correo) await rpc('pedido_aviso_fallo', { p_pedido: pedido }); // se reintenta con el próximo aviso
+  if (!wa && !ga && !tg && !correo) await rpc('pedido_aviso_fallo', { p_pedido: pedido }); // se reintenta con el próximo aviso
 }
 
 // Deja el aviso corriendo sin hacer esperar a Wompi ni al cliente

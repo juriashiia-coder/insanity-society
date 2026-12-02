@@ -112,7 +112,7 @@ const PRODUCTOS = [
   { id: 'omen-sudadera', nombre: 'Sudadera bota recta oversize OMEN SOCIETY', coleccion: 'OMEN SOCIETY', categoria: 'sudadera',
     material: 'Burda o algodón perchado de alto gramaje', tallas: T_S_XL, colores: ['Negro'], precio: 167000,
     variantes: [{ nombre: 'Burda', precio: 167000 }, { nombre: 'Algodón perchado (alto gramaje)', precio: 200000 }],
-    imagenes: { Negro: img('omen-sudadera-negro') } },
+    imagenes: { Negro: img('omen-sudadera-negro-frente', 'omen-sudadera-negro') } },
   { id: 'redemption-sudadera', nombre: 'Sudadera bota recta oversize REDEMPTION', coleccion: 'REDEMPTION', categoria: 'sudadera',
     material: 'Burda o algodón perchado de alto gramaje', tallas: T_S_XL, colores: ['Negro'], precio: 167000,
     variantes: [{ nombre: 'Burda', precio: 167000 }, { nombre: 'Algodón perchado (alto gramaje)', precio: 200000 }],
