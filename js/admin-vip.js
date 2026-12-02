@@ -27,6 +27,8 @@
 
   document.addEventListener('admin:listo', () => { core = window.AdminCore; });
   document.addEventListener('admin:seccion', (ev) => { if (ev.detail === 'vip' || ev.detail === 'clientes') cargar(); });
+  // Botón "Actualizar" y cambios en vivo (los avisa admin-pedidos.js)
+  document.addEventListener('admin:refrescar', (ev) => { if (ev.detail === 'clientes' || ev.detail === 'vip') cargar(); });
   let miId = null;     // la cuenta del administrador que tiene el panel abierto
 
   async function cargar() {

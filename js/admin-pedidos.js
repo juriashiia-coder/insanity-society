@@ -605,4 +605,82 @@
       valor: (f) => `${numero(f.n)} uso${f.n === 1 ? '' : 's'} · ${dinero(f.v)} descontados`
     });
   }
+
+  // =========================================================
+  // EN VIVO: pedidos nuevos y pagos aparecen solos, sin recargar la página
+  // (Supabase Realtime; si no está disponible, se revisa cada 30 segundos)
+  // =========================================================
+  let seccion = null;
+  let enVivo = false;
+  let tRefresco = null;
+  let refrescando = false;
+  let pendienteOtra = false;
+  const SECC_PEDIDOS = new Set(['pedidos', 'estadisticas']);
+
+  document.addEventListener('admin:seccion', (ev) => { seccion = ev.detail; });
+
+  function pintarEnVivo() {
+    $$('[data-en-vivo]').forEach((el) => { el.hidden = !enVivo; });
+  }
+
+  // Vuelve a traer los datos de la sección que está abierta, sin tocar filtros ni búsqueda
+  async function refrescar({ avisar = false } = {}) {
+    if (refrescando) { pendienteOtra = true; return; }
+    refrescando = true;
+    try {
+      if (seccion === 'clientes' || seccion === 'vip') {
+        document.dispatchEvent(new CustomEvent('admin:refrescar', { detail: seccion }));
+      }
+      if (!cargados && !SECC_PEDIDOS.has(seccion)) {
+        // Solo el contador de la pestaña
+        const { count, error } = await core.sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente');
+        if (!error) actualizarPendientes(count || 0);
+        return;
+      }
+      const antes = new Map(pedidos.map((p) => [p.id, p]));
+      if (!(await cargar(true))) return;
+      if (avisar && antes.size) {
+        pedidos.forEach((p) => {
+          const a = antes.get(p.id);
+          if (!a) core.toast(`🛒 Pedido nuevo #${p.id}${p.estado === 'pendiente_pago' ? ' (esperando pago)' : ''}`);
+          else if (p.pago_estado === 'APPROVED' && a.pago_estado !== 'APPROVED') core.toast(`💳 Pedido #${p.id} pagado: ${dinero(p.total)}`);
+        });
+      }
+      if (seccion === 'pedidos') renderPedidos();
+      if (seccion === 'estadisticas') renderEstadisticas();
+    } finally {
+      refrescando = false;
+      if (pendienteOtra) { pendienteOtra = false; refrescar({ avisar }); }
+    }
+  }
+  // Varios cambios seguidos → una sola recarga
+  function programarRefresco() {
+    clearTimeout(tRefresco);
+    tRefresco = setTimeout(() => refrescar({ avisar: true }), 700);
+  }
+
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-refrescar]'); if (!b || b.disabled) return;
+    b.disabled = true; b.classList.add('girando');
+    try { await refrescar(); } finally { setTimeout(() => { b.disabled = false; b.classList.remove('girando'); }, 400); }
+  });
+
+  document.addEventListener('admin:listo', () => {
+    core = window.AdminCore;
+    try {
+      core.sb.channel('panel-en-vivo')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, programarRefresco)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'clientes' }, () => {
+          if (seccion === 'clientes' || seccion === 'vip') programarRefresco();
+        })
+        .subscribe((estado) => { enVivo = estado === 'SUBSCRIBED'; pintarEnVivo(); });
+    } catch (err) { console.warn('[Panel] En vivo no disponible:', err); }
+  });
+  // Respaldo: si el "en vivo" no está conectado, se revisa cada 30 s (solo con la pestaña visible)
+  setInterval(() => {
+    if (!core || enVivo || document.hidden) return;
+    if (SECC_PEDIDOS.has(seccion) || seccion === 'clientes') refrescar({ avisar: true });
+  }, 30000);
+  // Al volver a la pestaña después de un rato, se trae lo último
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && core) programarRefresco(); });
 })();

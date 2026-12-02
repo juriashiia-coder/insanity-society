@@ -385,3 +385,11 @@ select.ped-estado { background: #0f0f0f; border: 1px solid #2f2f2f; color: #fff;
 .pago-espera { background: rgba(255,255,255,.05); color: #bdbdbd; border-color: #444; }
 .pago-mal { background: rgba(248,81,73,.12); color: #ff7b72; border-color: #6e1f1a; }
 .ped-pago { margin-bottom: .8rem; }
+
+/* Actualizar y "En vivo" */
+.btn-refrescar { white-space: nowrap; }
+.btn-refrescar.girando span { display: inline-block; animation: panel-girar .8s linear infinite; }
+@keyframes panel-girar { to { transform: rotate(360deg); } }
+.en-vivo { align-self: center; font-size: .78rem; font-weight: 800; color: #56d364; white-space: nowrap; }
+.en-vivo[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .btn-refrescar.girando span { animation: none; } }

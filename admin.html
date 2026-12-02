@@ -127,6 +127,8 @@
         <div class="admin-toolbar">
           <h1>Pedidos <span id="pedidosConteo" class="admin-conteo"></span></h1>
           <div class="admin-toolbar-acciones">
+            <span class="en-vivo" data-en-vivo hidden title="Los cambios aparecen solos, sin recargar la página">● En vivo</span>
+            <button type="button" class="btn-secundario btn-refrescar" data-refrescar="pedidos" title="Traer lo más reciente"><span aria-hidden="true">↻</span> Actualizar</button>
             <input id="pedBuscar" type="search" placeholder="Buscar: nombre, celular, ciudad o #" aria-label="Buscar pedidos" />
             <select id="pedFiltro" aria-label="Filtrar por estado">
               <option value="todos">Todos</option>
@@ -140,7 +142,7 @@
             <button id="btnNuevaVenta" class="btn-primario" type="button">+ Registrar venta</button>
           </div>
         </div>
-        <p class="admin-hint admin-ayuda">Cada pedido que llega por la web queda aquí como <strong>pendiente</strong>. Cuando el cliente pague, márcalo como <strong>confirmado</strong>: solo así cuenta en las estadísticas y se descuentan las unidades del inventario (si lo cancelas, se devuelven). Las ventas por Instagram o en persona regístralas con “+ Registrar venta”.</p>
+        <p class="admin-hint admin-ayuda">Los pedidos de la web llegan solos a esta lista, sin recargar. Mientras el cliente no paga quedan en <strong>esperando pago</strong> (si no paga en 24 horas se cancelan solos); cuando Wompi aprueba el pago pasan solos a <strong>confirmado</strong>. Solo los confirmados, enviados y entregados cuentan en las estadísticas y descuentan inventario (si cancelas uno, las unidades vuelven). Las ventas por Instagram o en persona regístralas con “+ Registrar venta”.</p>
         <p id="pedidosError" class="admin-error hidden" role="alert"></p>
         <div id="listaPedidos" class="admin-lista" aria-live="polite"></div>
         <button id="pedMas" class="btn-secundario btn-bloque hidden" type="button">Ver más</button>
@@ -149,6 +151,10 @@
       <div id="subEstadisticas" class="hidden">
         <div class="admin-toolbar">
           <h1>Estadísticas</h1>
+          <div class="admin-toolbar-acciones">
+            <span class="en-vivo" data-en-vivo hidden title="Los cambios aparecen solos, sin recargar la página">● En vivo</span>
+            <button type="button" class="btn-secundario btn-refrescar" data-refrescar="estadisticas" title="Traer lo más reciente"><span aria-hidden="true">↻</span> Actualizar</button>
+          </div>
         </div>
         <div class="est-periodos" role="group" aria-label="Periodo">
           <button type="button" class="est-chip" data-periodo="hoy">Hoy</button>
@@ -246,7 +252,9 @@
         <div class="admin-toolbar">
           <h1>Clientes <span id="cliConteo" class="admin-conteo"></span></h1>
           <div class="admin-toolbar-acciones">
+            <span class="en-vivo" data-en-vivo hidden title="Los cambios aparecen solos, sin recargar la página">● En vivo</span>
             <input id="cliBuscar" type="search" placeholder="Buscar: nombre, celular, correo o código" aria-label="Buscar clientes" />
+            <button type="button" class="btn-secundario btn-refrescar" data-refrescar="clientes" title="Traer lo más reciente"><span aria-hidden="true">↻</span> Actualizar</button>
           </div>
         </div>
         <p id="cliError" class="admin-error hidden" role="alert"></p>
