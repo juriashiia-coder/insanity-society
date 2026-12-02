@@ -49,6 +49,29 @@ create index if not exists pedidos_cliente_idx on public.pedidos (cliente_id) wh
 alter table public.cupones add column if not exists cliente_id uuid references auth.users (id) on delete set null;
 create index if not exists cupones_cliente_idx on public.cupones (cliente_id) where cliente_id is not null;
 
+-- ---------- 2a) Pagos en línea (Wompi) ----------
+-- Nuevo estado "pendiente_pago": el pedido existe pero aún no se ha pagado.
+-- Los datos del pago los llena el servidor (supabase/pagos-wompi.sql); nadie más.
+alter table public.pedidos add column if not exists pago_estado      text;  -- APPROVED, DECLINED, PENDING…
+alter table public.pedidos add column if not exists pago_metodo      text;  -- NEQUI, CARD, PSE…
+alter table public.pedidos add column if not exists pago_referencia  text;
+alter table public.pedidos add column if not exists pago_transaccion text;
+alter table public.pedidos add column if not exists pagado_en        timestamptz;
+alter table public.pedidos add column if not exists pago_vence       timestamptz;
+do $estados$
+declare c record;
+begin
+  for c in select conname from pg_constraint
+            where conrelid = 'public.pedidos'::regclass and contype = 'c'
+              and pg_get_constraintdef(oid) ilike '%estado%' and pg_get_constraintdef(oid) ilike '%confirmado%' loop
+    execute format('alter table public.pedidos drop constraint %I', c.conname);
+  end loop;
+  alter table public.pedidos add constraint pedidos_estado_check
+    check (estado in ('pendiente_pago', 'pendiente', 'confirmado', 'enviado', 'entregado', 'cancelado'));
+end
+$estados$;
+create index if not exists pedidos_pago_vence_idx on public.pedidos (pago_vence) where estado = 'pendiente_pago';
+
 -- ---------- 2b) Cambios de celular: números reservados 30 días ----------
 -- Cuando una cuenta cambia de celular, el número anterior queda reservado 30 días:
 -- nadie puede crear una cuenta (ni recibir un código de bienvenida) con él en ese tiempo.
@@ -527,8 +550,16 @@ declare
   ced text := left(regexp_replace(coalesce(p_cliente->>'cedula', ''), '\D', '', 'g'), 20);
   v_codigo text := nullif(upper(trim(coalesce(p_cupon, ''))), '');
   nuevo_id bigint;
+  v_estado text := 'pendiente';
+  v_pago_activo boolean := false;
 begin
   if uid is null then raise exception 'CUENTA_REQUERIDA'; end if;
+  -- Pagos en línea (si supabase/pagos-wompi.sql ya está instalado): antes de contar
+  -- los usos de un código, se cancelan los pedidos que vencieron sin pagarse.
+  if to_regprocedure('public.pagos_activos()') is not null then
+    execute 'select public.pagos_activos()' into v_pago_activo;
+    execute 'select public.cancelar_pedidos_vencidos()';
+  end if;
   select * into cl from public.clientes where id = uid;
   if not found then raise exception 'PERFIL_INCOMPLETO'; end if;
 
@@ -609,14 +640,19 @@ begin
     if desc_total > 0 then v_cupon_final := cup.codigo; end if;
   end if;
 
+  -- Con pagos en línea activos, el pedido queda "pendiente de pago" y tiene 24 horas
+  -- para pagarse; si no, se cancela solo y el código de descuento queda libre otra vez.
+  if coalesce(v_pago_activo, false) and sub - desc_total > 0 then v_estado := 'pendiente_pago'; end if;
+
   insert into public.pedidos (estado, canal, cliente_id, cliente_nombre, celular, cedula, departamento, ciudad,
-                              direccion, barrio, notas, items, subtotal, descuento, total, cupon)
-  values ('pendiente', 'web', uid,
+                              direccion, barrio, notas, items, subtotal, descuento, total, cupon, pago_vence)
+  values (v_estado, 'web', uid,
           left(p_cliente->>'nombre', 120), cel, nullif(ced, ''),
           left(p_cliente->>'departamento', 60), left(p_cliente->>'ciudad', 80),
           left(p_cliente->>'direccion', 200), left(p_cliente->>'barrio', 100), left(p_cliente->>'notas', 600),
           lineas, sub, desc_total, sub - desc_total,
-          v_cupon_final)
+          v_cupon_final,
+          case when v_estado = 'pendiente_pago' then now() + interval '24 hours' end)
   returning id into nuevo_id;
 
   return nuevo_id;
@@ -627,10 +663,12 @@ revoke all on function public.crear_pedido(jsonb, jsonb, text) from public, anon
 grant execute on function public.crear_pedido(jsonb, jsonb, text) to authenticated;
 
 -- ---------- 8) "Mis pedidos" de la cuenta ----------
-create or replace function public.mis_pedidos()
+drop function if exists public.mis_pedidos();  -- (ahora también devuelve los datos del pago)
+create function public.mis_pedidos()
 returns table (
   id bigint, fecha timestamptz, estado text, items jsonb,
-  subtotal integer, descuento integer, total integer, cupon text, guia text, ciudad text
+  subtotal integer, descuento integer, total integer, cupon text, guia text, ciudad text,
+  pago_estado text, pago_metodo text, pago_vence timestamptz, pagado_en timestamptz
 )
 language sql stable security definer
 set search_path = public
@@ -641,7 +679,8 @@ as $$
                    'variante', i->>'variante', 'cantidad', (i->>'cantidad')::int, 'precio', (i->>'precio')::int,
                    'preventa', i->'preventa', 'entrega', i->>'entrega'))), '[]'::jsonb)
             from jsonb_array_elements(p.items) i),
-         p.subtotal, p.descuento, p.total, p.cupon, p.guia, p.ciudad
+         p.subtotal, p.descuento, p.total, p.cupon, p.guia, p.ciudad,
+         p.pago_estado, p.pago_metodo, p.pago_vence, p.pagado_en
     from public.pedidos p
    where auth.uid() is not null and p.cliente_id = auth.uid()
    order by p.fecha desc

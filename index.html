@@ -376,7 +376,7 @@
     <!-- MIS PEDIDOS -->
     <section id="mispedidos" class="tab-content" aria-labelledby="mispedidos-title" hidden>
       <h2 id="mispedidos-title">Mis pedidos</h2>
-      <p class="seccion-intro">Aquí ves el estado de los pedidos de tu cuenta, desde cualquier celular o computador. Igual te escribimos por WhatsApp para confirmar el pago y el envío.</p>
+      <p class="seccion-intro">Aquí ves el estado de los pedidos de tu cuenta, desde cualquier celular o computador. Cuando pagas en línea, tu pedido se confirma solo; te escribimos por WhatsApp para coordinar el envío.</p>
       <div id="misPedidosEntrar" class="mis-pedidos-entrar" hidden>
         <p>Entra a tu cuenta para ver tus pedidos y su estado.</p>
         <div class="mis-pedidos-entrar-btns">
@@ -670,6 +670,7 @@
         <div id="checkoutResumen" class="checkout-resumen"></div>
         <p id="checkoutTotal" class="checkout-total">Total: $0</p>
         <p class="nota-envio nota-envio--dinamica"></p>
+        <p id="checkoutPago" class="checkout-pago" hidden><span aria-hidden="true">🔒</span> Pagas seguro con <strong>Wompi</strong>: Nequi, tarjeta, PSE o Bancolombia. En línea pagas solo las prendas; el envío lo pagas al recibir.</p>
         <p id="checkoutAviso" class="checkout-aviso hidden" role="alert"></p>
         <p class="aviso-confeccion aviso-confeccion--dinamico" hidden></p>
 
@@ -732,6 +733,22 @@
         <button id="cerrarCheckout" class="btn-secundario" type="button">Volver</button>
         <button id="enviarWhatsapp" class="btn-primario" type="button">Enviar pedido por WhatsApp</button>
       </div>
+    </div>
+  </div>
+
+  <!-- RESULTADO DEL PAGO (al volver de Wompi) -->
+  <div id="pagoModal" class="modal-overlay hidden">
+    <div class="modal pago-modal" role="dialog" aria-modal="true" aria-labelledby="pagoTitulo">
+      <div class="modal-header">
+        <h3 id="pagoTitulo">Tu pago</h3>
+        <button id="cerrarPago" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body pago-body">
+        <div class="pago-icono" data-icono="espera" aria-hidden="true"></div>
+        <p id="pagoTexto" class="pago-texto" role="status" aria-live="polite">Verificando tu pago…</p>
+        <p id="pagoDetalle" class="pago-detalle"></p>
+      </div>
+      <div id="pagoAcciones" class="modal-footer"></div>
     </div>
   </div>
 

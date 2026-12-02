@@ -1030,3 +1030,24 @@ html.con-intro, html.con-intro body { overflow: hidden; }
 .perfil-form[hidden] { display: none; }
 .perfil-botones { display: flex; gap: .5rem; }
 .perfil-botones > * { flex: 1; }
+
+/* ---------- Pagos en línea (Wompi) ---------- */
+.checkout-pago { display: flex; gap: .45rem; align-items: flex-start; font-size: .8rem; line-height: 1.4; color: #cfcfcf; margin: -.3rem 0 .8rem; }
+.checkout-pago[hidden] { display: none; }
+.checkout-pago strong { color: #fff; }
+.estado-pendiente_pago .pedido-estado { background: rgba(255,255,255,.06); color: #d0d0d0; border-color: #555; }
+.pedido-acciones .btn-primario { order: -1; }
+.pago-modal { max-width: 440px; }
+.pago-body { text-align: center; padding-top: 1.6rem; padding-bottom: 1.4rem; }
+.pago-icono { width: 64px; height: 64px; margin: 0 auto 1rem; border-radius: 50%; display: grid; place-items: center; font-size: 1.9rem; font-weight: 900; border: 2px solid #555; color: #ddd; }
+.pago-icono[data-icono="espera"] { border-color: #555; border-top-color: var(--accent-soft); animation: pago-girar 1s linear infinite; }
+.pago-icono[data-icono="ok"] { border-color: #2ea043; color: #56d364; background: rgba(46,160,67,.1); }
+.pago-icono[data-icono="ok"]::before { content: "✓"; }
+.pago-icono[data-icono="error"] { border-color: #8a252b; color: #ff8a8a; background: rgba(138,37,43,.15); }
+.pago-icono[data-icono="error"]::before { content: "✕"; }
+.pago-texto { font-weight: 800; font-size: 1.08rem; margin: 0 0 .5rem; }
+.pago-detalle { color: #bdbdbd; font-size: .9rem; line-height: 1.45; margin: 0; }
+#pagoAcciones { justify-content: center; }
+#pagoAcciones[hidden] { display: none; }
+@keyframes pago-girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pago-icono[data-icono="espera"] { animation: none; } }

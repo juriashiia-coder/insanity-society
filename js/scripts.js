@@ -170,7 +170,7 @@
   let esAdmin = false; // la cuenta tiene permisos de administrador (ve el botón del panel)
   // Sin Supabase (modo local) la tienda funciona como antes, sin cuentas
   const cuentaLista = () => !cuentasActivas || !!(sesion && cuenta?.perfil);
-  const CODIGOS_ERROR = /CUENTA_REQUERIDA|PERFIL_INCOMPLETO|CELULAR_EN_USO|CELULAR_INVALIDO|NOMBRE_INVALIDO|INTENTA_LUEGO|CAMBIO_RECIENTE|CELULAR_RESERVADO|ES_ADMIN|CUPON_YA_USADO|CUPON_NO_VALIDO|CUPON_PERSONAL|VIP_INACTIVO|CORREO_INVALIDO/;
+  const CODIGOS_ERROR = /CUENTA_REQUERIDA|PERFIL_INCOMPLETO|CELULAR_EN_USO|CELULAR_INVALIDO|NOMBRE_INVALIDO|INTENTA_LUEGO|CAMBIO_RECIENTE|CELULAR_RESERVADO|ES_ADMIN|CUPON_YA_USADO|CUPON_NO_VALIDO|CUPON_PERSONAL|VIP_INACTIVO|CORREO_INVALIDO|PAGOS_NO_CONFIGURADOS|PEDIDO_NO_ENCONTRADO|PEDIDO_VENCIDO|PEDIDO_YA_PAGADO|PAGO_EN_PROCESO|DEMASIADOS_INTENTOS|MONTO_MUY_BAJO/;
   async function tokenActual() {
     if (!sb) return null;
     try { const { data } = await sb.auth.getSession(); sesion = data.session; } catch { /* sin sesión */ }
@@ -727,6 +727,7 @@
     storage.set(CLAVE_MIS_PEDIDOS, lista.slice(0, 20));
   }
   const ESTADO_CLIENTE = {
+    pendiente_pago: { txt: 'Pendiente de pago', det: 'Págalo para confirmarlo.', paso: 0 },
     pendiente: { txt: 'Recibido', det: 'Te escribiremos por WhatsApp para confirmar el pago.', paso: 0 },
     confirmado: { txt: 'Pago confirmado', get det() { return `Estamos confeccionando tu pedido. ${textoConfeccion()}`; }, paso: 1 },
     enviado: { txt: 'Enviado', det: 'Tu pedido va en camino.', paso: 2 },
@@ -735,6 +736,19 @@
   };
   const PASOS = ['Recibido', 'Pago confirmado', 'Enviado', 'Entregado'];
   const fechaPedido = (t) => new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Bogota' });
+  const fechaHoraPedido = (t) => new Date(t).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' });
+  // Medios de pago de Wompi, en palabras
+  const MEDIOS_PAGO = { CARD: 'tarjeta', NEQUI: 'Nequi', PSE: 'PSE', BANCOLOMBIA_TRANSFER: 'Bancolombia', BANCOLOMBIA_QR: 'QR Bancolombia', BANCOLOMBIA_COLLECT: 'corresponsal Bancolombia', BANCOLOMBIA_BNPL: 'Bancolombia a cuotas', DAVIPLATA: 'Daviplata', PCOL: 'Puntos Colombia', SU_PLUS: 'SU+ Pay' };
+  const nombreMedio = (m) => MEDIOS_PAGO[m] || (m ? String(m).toLowerCase().replace(/_/g, ' ') : 'Wompi');
+  function detallePedido(p, est) {
+    if (p.estado === 'pendiente_pago') {
+      if (p.pago_estado === 'PENDING') return 'Tu pago está en proceso. Apenas se apruebe, el pedido se confirma solo.';
+      const fallo = ['DECLINED', 'VOIDED', 'ERROR'].includes(p.pago_estado) ? 'El último intento de pago no se aprobó. ' : '';
+      return fallo + (p.pago_vence ? `Págalo antes del ${fechaHoraPedido(p.pago_vence)}; si no, se cancela solo.` : est.det);
+    }
+    if (p.pago_estado === 'APPROVED' && p.estado !== 'cancelado') return `${est.det} Pagado con ${nombreMedio(p.pago_metodo)}.`;
+    return est.det;
+  }
 
   async function consultarPedidos(pares) {
     return (await rpc('consultar_pedidos', { p_consultas: pares.map((x) => ({ id: x.id, celular: x.celular })) })) || [];
@@ -751,11 +765,12 @@
           <span class="pedido-estado">${esc(est.txt)}</span>
         </header>
         ${pasos}
-        <p class="pedido-det">${esc(est.det)}</p>
+        <p class="pedido-det">${esc(detallePedido(p, est))}</p>
         ${p.guia ? `<p class="pedido-guia">Guía de envío: <strong>${esc(p.guia)}</strong></p>` : ''}
         <ul class="pedido-items">${(p.items || []).map((i) => `<li><span>${i.cantidad}× ${esc(i.nombre)} <small>${i.preventa ? `<b class="tag-preventa">Preventa${i.entrega ? ' · entrega ' + esc(i.entrega) : ''}</b> ` : ''}${esc([i.variante, i.color, i.talla].filter(Boolean).join(' · '))}</small></span><span>${dinero(i.precio * i.cantidad)}</span></li>`).join('')}</ul>
         <p class="pedido-total">${p.descuento ? `<small>Descuento ${p.cupon ? esc(p.cupon) : ''}: −${dinero(p.descuento)}</small>` : ''}<span>Total</span> <strong>${dinero(p.total)}</strong></p>
         <div class="pedido-acciones">
+          ${p.estado === 'pendiente_pago' && !olvidable && p.pago_estado !== 'PENDING' ? `<button type="button" class="btn-primario" data-pagar="${p.id}">Pagar ${dinero(p.total)}</button>` : ''}
           <a class="btn-secundario" target="_blank" rel="noopener" href="https://wa.me/${numeroWa}?text=${encodeURIComponent(msg)}">Preguntar por WhatsApp</a>
           ${olvidable ? `<button type="button" class="link-btn" data-olvidar="${p.id}">Quitar de esta lista</button>` : ''}
         </div>
@@ -789,7 +804,13 @@
       cont.innerHTML = '<p class="mis-pedidos-vacio">No pudimos consultar tus pedidos ahora. Revisa tu conexión e intenta de nuevo.</p>';
     } finally { cargandoMisPedidos = false; }
   }
-  $('#misPedidosLista')?.addEventListener('click', (e) => {
+  $('#misPedidosLista')?.addEventListener('click', async (e) => {
+    const pagar = e.target.closest('[data-pagar]');
+    if (pagar) {
+      pagar.disabled = true; pagar.textContent = 'Abriendo Wompi…';
+      if (!(await irAPagar(Number(pagar.dataset.pagar)))) renderMisPedidos();
+      return;
+    }
     const b = e.target.closest('[data-olvidar]'); if (!b) return;
     storage.set(CLAVE_MIS_PEDIDOS, misPedidos().filter((x) => String(x.id) !== b.dataset.olvidar));
     b.closest('.pedido-card')?.remove();
@@ -1803,6 +1824,7 @@
   }
   function pintarTotalCheckout() {
     pintarAvisosConfeccion();
+    pintarBotonPago();
     const desc = descuentoCupon();
     $('#checkoutTotal').innerHTML = (desc ? `<span class="checkout-desc">Subtotal ${dinero(subtotalCarrito())} · Código ${esc(cupon.codigo)}: −${dinero(desc)}</span>` : '')
       + 'Total productos: ' + dinero(totalCarrito()) + ' <small>(sin envío)</small>';
@@ -1865,7 +1887,190 @@
     return null;
   }
 
+  // El código de descuento no se pudo usar: se quita y la persona decide si sigue sin él
+  function avisarCuponQuitado(tipo) {
+    const codigoQuitado = cupon?.codigo || '';
+    cupon = null; storage.set(CLAVE_CUPON, null); guardarYRender();
+    pintarTotalCheckout();
+    const aviso = tipo === 'usado'
+      ? `El código ${codigoQuitado} ya fue usado con tu cuenta, este celular o esta cédula (es de un solo uso por persona). Lo quitamos: revisa el nuevo total y vuelve a intentarlo.`
+      : tipo === 'personal'
+        ? `El código ${codigoQuitado} es personal de otra persona. Lo quitamos: revisa el nuevo total y vuelve a intentarlo.`
+        : `El código ${codigoQuitado} ya no está disponible. Lo quitamos: revisa el nuevo total y vuelve a intentarlo.`;
+    const av = $('#checkoutAviso');
+    if (av) { av.textContent = aviso; av.classList.remove('hidden'); av.scrollIntoView({ block: 'nearest' }); }
+    toast(tipo === 'usado' ? `El código ${codigoQuitado} ya fue usado. Revisa el nuevo total.` : tipo === 'personal' ? `El código ${codigoQuitado} es personal de otra persona.` : `El código ${codigoQuitado} ya no está disponible.`);
+  }
+
+  // ---------- Pagos en línea (Wompi) ----------
+  // Si los pagos están activos (llaves guardadas en Supabase), el pedido se paga en Wompi
+  // y cambia de estado solo. Si no, la tienda sigue funcionando con el pedido por WhatsApp.
+  const CLAVE_PAGO = 'insanity-pago';
+  let pagosEnLinea = false;
   let enviando = false;
+  function pintarBotonPago() {
+    const b = $('#enviarWhatsapp'); if (!b || enviando) return;
+    b.textContent = pagosEnLinea ? `Pagar ${dinero(totalCarrito())}` : 'Enviar pedido por WhatsApp';
+    const nota = $('#checkoutPago'); if (nota) nota.hidden = !pagosEnLinea;
+  }
+  if (conSupabase) {
+    rpc('pagos_activos').then((v) => { pagosEnLinea = v === true; pintarBotonPago(); }).catch(() => { /* sin pagos: WhatsApp */ });
+  }
+  const ERRORES_PAGO = {
+    PEDIDO_VENCIDO: 'Este pedido venció: pasaron 24 horas sin pagarse. Haz uno nuevo desde la tienda.',
+    PEDIDO_YA_PAGADO: 'Este pedido ya está pagado.',
+    PAGO_EN_PROCESO: 'Ya hay un pago en proceso para este pedido. Espera unos minutos y revisa «Mis pedidos».',
+    DEMASIADOS_INTENTOS: 'Hiciste muchos intentos de pago con este pedido. Escríbenos por WhatsApp y te ayudamos.',
+    MONTO_MUY_BAJO: 'El valor es muy bajo para pagar en línea. Escríbenos por WhatsApp.',
+    PEDIDO_NO_ENCONTRADO: 'No encontramos ese pedido en tu cuenta.',
+    PAGOS_NO_CONFIGURADOS: 'Los pagos en línea no están disponibles ahora. Escríbenos por WhatsApp.',
+    CUENTA_REQUERIDA: 'Entra a tu cuenta para pagar tu pedido.'
+  };
+  // Dirección del pago de Wompi, con los datos del cliente ya llenos (allá los puede cambiar)
+  function urlWompi(d, datos = {}) {
+    const par = [
+      ['public-key', d.llave_publica], ['currency', d.moneda], ['amount-in-cents', d.monto_centavos],
+      ['reference', d.referencia], ['signature:integrity', d.firma], ['redirect-url', location.origin + location.pathname]
+    ];
+    const correo = sesion?.user?.email;
+    const nombre = datos.nombre || cuenta?.perfil?.nombre;
+    const cel = soloCelular(datos.celular || cuenta?.perfil?.celular || '');
+    if (correo) par.push(['customer-data:email', correo]);
+    if (nombre) par.push(['customer-data:full-name', nombre]);
+    if (/^3\d{9}$/.test(cel)) par.push(['customer-data:phone-number', cel], ['customer-data:phone-number-prefix', '+57']);
+    if (/^\d{5,12}$/.test(datos.cedula || '')) par.push(['customer-data:legal-id', datos.cedula], ['customer-data:legal-id-type', 'CC']);
+    return 'https://checkout.wompi.co/p/?' + par.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  }
+  // Pide al servidor la firma del pago y lleva al cliente a Wompi
+  async function irAPagar(id, datos = {}) {
+    try {
+      const d = await rpc('iniciar_pago', { p_pedido: id });
+      storage.set(CLAVE_PAGO, { pedido: id, ref: d.referencia, t: Date.now() });
+      location.href = urlWompi(d, datos);
+      return true;
+    } catch (err) {
+      toast(ERRORES_PAGO[err?.message] || 'No pudimos abrir el pago. Revisa tu conexión e intenta de nuevo.');
+      return false;
+    }
+  }
+  // Crea el pedido ("pendiente de pago") y lleva al cliente a pagar
+  async function pagarEnLinea(cliente) {
+    const btn = $('#enviarWhatsapp');
+    const av = $('#checkoutAviso');
+    av?.classList.add('hidden');
+    enviando = true; btn.disabled = true; btn.textContent = 'Creando tu pedido…';
+    let salio = false;
+    try {
+      const resultado = await registrarPedido(cliente);
+      if (resultado && typeof resultado === 'object' && resultado.cuenta) {
+        guardarPendiente({ tipo: 'checkout' });
+        setCheckout(false);
+        abrirCuenta(null, 'Tu sesión se cerró. Entra de nuevo para hacer tu pedido.');
+        return;
+      }
+      if (resultado && typeof resultado === 'object' && resultado.cupon) { avisarCuponQuitado(resultado.cupon); return; }
+      if (!resultado) {
+        if (av) { av.textContent = 'No pudimos crear tu pedido. Revisa tu conexión y vuelve a intentarlo.'; av.classList.remove('hidden'); av.scrollIntoView({ block: 'nearest' }); }
+        return;
+      }
+      // El pedido ya quedó guardado: se vacía el carrito y se va a pagar
+      recordarPedido(resultado, cliente.celular);
+      carrito = [];
+      cupon = null; storage.set(CLAVE_CUPON, null);
+      guardarYRender();
+      btn.textContent = 'Abriendo Wompi…';
+      salio = await irAPagar(resultado, cliente);
+      if (!salio) {
+        form.reset();
+        setCheckout(false);
+        location.hash = '#mispedidos';
+        toast(`Tu pedido #${resultado} quedó guardado. Puedes pagarlo desde «Mis pedidos».`);
+      }
+    } finally {
+      enviando = false;
+      if (!salio) { btn.disabled = false; pintarBotonPago(); }
+    }
+  }
+
+  // ---------- Resultado del pago (al volver de Wompi con ?id=…) ----------
+  const pagoModal = $('#pagoModal');
+  function setPago(open) {
+    pagoModal?.classList.toggle('hidden', !open);
+    document.body.classList.toggle('no-scroll', open);
+  }
+  function mostrarPago(icono, texto, detalle, acciones = []) {
+    if (!pagoModal) return;
+    pagoModal.querySelector('.pago-icono').dataset.icono = icono;
+    $('#pagoTexto').textContent = texto;
+    $('#pagoDetalle').textContent = detalle || '';
+    const cont = $('#pagoAcciones');
+    cont.innerHTML = '';
+    acciones.forEach(([txt, clase, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = clase; b.textContent = txt;
+      b.addEventListener('click', fn);
+      cont.append(b);
+    });
+    cont.hidden = !acciones.length;
+    setPago(true);
+  }
+  const irAMisPedidos = () => { setPago(false); location.hash = '#mispedidos'; renderMisPedidos(); };
+  $('#cerrarPago')?.addEventListener('click', () => setPago(false));
+  pagoModal?.addEventListener('click', (e) => { if (e.target === pagoModal) setPago(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pagoModal && !pagoModal.classList.contains('hidden')) setPago(false); });
+
+  async function consultarPago(tx) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const r = await fetch(`${urlBase}/functions/v1/wompi`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { apikey: cfgSb.supabaseKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verificar: tx })
+      });
+      return r.ok ? await r.json() : null;
+    } catch { return null; } finally { clearTimeout(t); }
+  }
+  const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  async function verificarPago(tx) {
+    const guardado = storage.get(CLAVE_PAGO);
+    mostrarPago('espera', 'Verificando tu pago…', 'Esto tarda unos segundos. No cierres esta página.');
+    let r = null;
+    for (let i = 0; i < 14; i++) {
+      r = (await consultarPago(tx)) || r;
+      if (r?.pago === 'APPROVED') {
+        storage.set(CLAVE_PAGO, null);
+        mostrarPago('ok', `¡Pago aprobado! Tu pedido #${r.pedido} está confirmado.`,
+          `Pagaste ${dinero(r.total)} con ${nombreMedio(r.metodo)}. ${textoConfeccion()} El envío lo pagas al recibir.`,
+          [['Ver mis pedidos', 'btn-primario', irAMisPedidos], ['Seguir comprando', 'btn-secundario', () => setPago(false)]]);
+        return;
+      }
+      if (['DECLINED', 'VOIDED', 'ERROR'].includes(r?.pago)) {
+        const id = r.pedido;
+        mostrarPago('error', 'El pago no se aprobó.',
+          `Tu pedido #${id} sigue guardado: puedes intentar otra vez con otro medio de pago antes de que pasen 24 horas.`,
+          [['Intentar de nuevo', 'btn-primario', async (e) => { e.currentTarget.disabled = true; if (!(await irAPagar(id))) irAMisPedidos(); }],
+           ['Ver mis pedidos', 'btn-secundario', irAMisPedidos]]);
+        return;
+      }
+      if (r?.pago === 'PENDING') mostrarPago('espera', 'Tu pago está en proceso…', 'Algunos medios, como PSE, tardan unos minutos. Puedes esperar aquí.');
+      else if (!r && i >= 3) break; // la verificación no responde: no insistir
+      await esperar(i < 5 ? 2500 : 5000);
+    }
+    const num = r?.pedido || guardado?.pedido;
+    mostrarPago('espera', r?.pago === 'PENDING' ? 'Tu pago sigue en proceso.' : 'Aún no podemos confirmar tu pago.',
+      `Apenas Wompi lo apruebe, tu pedido${num ? ' #' + num : ''} se confirma solo. Revisa «Mis pedidos» en unos minutos; si pagaste y no cambia, escríbenos por WhatsApp.`,
+      [['Ver mis pedidos', 'btn-primario', irAMisPedidos], ['Cerrar', 'btn-secundario', () => setPago(false)]]);
+  }
+  (() => {
+    const q = new URLSearchParams(location.search);
+    const tx = q.get('id');
+    if (!conSupabase || !tx || !(q.has('env') || storage.get(CLAVE_PAGO))) return;
+    // Se limpia la dirección para que recargar no repita la verificación
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    verificarPago(tx);
+  })();
+
   $('#enviarWhatsapp').addEventListener('click', async () => {
     if (!carrito.length || enviando) return;
     const fallos = Object.keys(reglas).filter((k) => !validarCampo(k, true));
@@ -1877,16 +2082,19 @@
       ciudadOtra: f.ciudadOtra.value.trim(), direccion: f.direccion.value.trim(), barrio: f.barrio.value.trim()
     });
 
+    const cliente = {
+      nombre: f.nombre.value.trim(), celular: f.celular.value, cedula: f.cedula.value,
+      departamento: f.dep.value, ciudad, direccion: f.direccion.value.trim(), barrio: f.barrio.value.trim(), notas: f.notas.value.trim()
+    };
+    if (pagosEnLinea) { await pagarEnLinea(cliente); return; }
+
     // La ventana se abre ya (dentro del clic) para que el navegador no la bloquee,
     // y se le pone la dirección de WhatsApp cuando el pedido queda guardado.
     const win = window.open('', '_blank');
     if (win) { win.opener = null; try { win.document.title = 'Abriendo WhatsApp…'; win.document.body.innerHTML = '<p style="font:16px system-ui;padding:2rem;color:#555">Abriendo WhatsApp…</p>'; } catch { /* sin acceso */ } }
     const btnEnviar = $('#enviarWhatsapp');
     enviando = true; btnEnviar.disabled = true; btnEnviar.dataset.texto ??= btnEnviar.textContent; btnEnviar.textContent = 'Enviando…';
-    const resultado = await registrarPedido({
-      nombre: f.nombre.value.trim(), celular: f.celular.value, cedula: f.cedula.value,
-      departamento: f.dep.value, ciudad, direccion: f.direccion.value.trim(), barrio: f.barrio.value.trim(), notas: f.notas.value.trim()
-    });
+    const resultado = await registrarPedido(cliente);
     enviando = false; btnEnviar.disabled = false; btnEnviar.textContent = btnEnviar.dataset.texto;
     if (resultado && typeof resultado === 'object' && resultado.cuenta) {
       try { win?.close(); } catch { /* */ }
@@ -1905,17 +2113,7 @@
     if (resultado && typeof resultado === 'object' && resultado.cupon) {
       // No se envía nada: se quita el código y la persona decide si sigue sin él
       try { win?.close(); } catch { /* */ }
-      const codigoQuitado = cupon?.codigo || '';
-      cupon = null; storage.set(CLAVE_CUPON, null); guardarYRender();
-      pintarTotalCheckout();
-      const aviso = resultado.cupon === 'usado'
-        ? `El código ${codigoQuitado} ya fue usado con tu cuenta, este celular o esta cédula (es de un solo uso por persona). Lo quitamos: revisa el nuevo total y vuelve a enviar.`
-        : resultado.cupon === 'personal'
-          ? `El código ${codigoQuitado} es personal de otra persona. Lo quitamos: revisa el nuevo total y vuelve a enviar.`
-          : `El código ${codigoQuitado} ya no está disponible. Lo quitamos: revisa el nuevo total y vuelve a enviar.`;
-      const av = $('#checkoutAviso');
-      if (av) { av.textContent = aviso; av.classList.remove('hidden'); av.scrollIntoView({ block: 'nearest' }); }
-      toast(resultado.cupon === 'usado' ? `El código ${codigoQuitado} ya fue usado. Revisa el nuevo total.` : resultado.cupon === 'personal' ? `El código ${codigoQuitado} es personal de otra persona.` : `El código ${codigoQuitado} ya no está disponible.`);
+      avisarCuponQuitado(resultado.cupon);
       return;
     }
     const numeroPedido = resultado;

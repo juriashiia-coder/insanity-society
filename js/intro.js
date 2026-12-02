@@ -12,9 +12,11 @@
   function yaVista() { try { return sessionStorage.getItem(CLAVE) === '1'; } catch (e) { return false; } }
 
   // No mostrar: ya se vio en esta visita, viene de un enlace de cuenta (confirmar correo,
-  // recuperar contraseña) o la persona pidió reducir el movimiento.
+  // recuperar contraseña) o de pagar, o la persona pidió reducir el movimiento.
   var h = location.hash || '';
   var enlaceCuenta = /access_token=|type=recovery|type=signup|error_description=/.test(h);
+  // Vuelve de pagar en Wompi (?id=…&env=…): directo al resultado del pago
+  if (/[?&]id=/.test(location.search) && /[?&]env=/.test(location.search)) enlaceCuenta = true;
   var menosMovimiento = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (yaVista() || enlaceCuenta || menosMovimiento) { intro.remove(); return; }
 

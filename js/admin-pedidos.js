@@ -9,8 +9,20 @@
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
 
-  const ESTADOS = { pendiente: 'Pendiente', confirmado: 'Confirmado', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado' };
+  const ESTADOS = { pendiente_pago: 'Esperando pago', pendiente: 'Pendiente', confirmado: 'Confirmado', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado' };
   const VENDIDOS = new Set(['confirmado', 'enviado', 'entregado']);
+  // Pagos en línea (Wompi): medio de pago en palabras y etiqueta del estado del pago
+  const MEDIOS = { CARD: 'Tarjeta', NEQUI: 'Nequi', PSE: 'PSE', BANCOLOMBIA_TRANSFER: 'Bancolombia', BANCOLOMBIA_QR: 'QR Bancolombia', BANCOLOMBIA_COLLECT: 'Corresponsal Bancolombia', BANCOLOMBIA_BNPL: 'Bancolombia a cuotas', DAVIPLATA: 'Daviplata', PCOL: 'Puntos Colombia', SU_PLUS: 'SU+ Pay' };
+  const medio = (m) => MEDIOS[m] || m || '';
+  function etiquetaPago(p) {
+    if (p.pago_estado === 'APPROVED') return `<span class="admin-badge pago-badge pago-ok">💳 Pagado${p.pago_metodo ? ' · ' + e(medio(p.pago_metodo)) : ''}</span>`;
+    if (p.pago_estado === 'VOIDED') return '<span class="admin-badge pago-badge pago-mal">Pago anulado</span>';
+    if (p.estado !== 'pendiente_pago') return '';
+    if (p.pago_estado === 'PENDING') return '<span class="admin-badge pago-badge pago-espera">Pago en proceso</span>';
+    const fallo = ['DECLINED', 'ERROR'].includes(p.pago_estado) ? 'Pago rechazado · ' : '';
+    return `<span class="admin-badge pago-badge pago-espera">${fallo}Esperando pago${p.pago_vence ? ' · vence ' + e(fechaHora(p.pago_vence)) : ''}</span>`;
+  }
+  const PAGO_TXT = { APPROVED: 'Aprobado', DECLINED: 'Rechazado', PENDING: 'En proceso', VOIDED: 'Anulado', ERROR: 'Error' };
   const CANALES = { web: 'Web', whatsapp: 'WhatsApp', instagram: 'Instagram', presencial: 'En persona', otro: 'Otro' };
   const DEPARTAMENTOS = ['Amazonas', 'Antioquia', 'Arauca', 'Atlántico', 'Bogotá D.C.', 'Bolívar', 'Boyacá', 'Caldas', 'Caquetá', 'Casanare', 'Cauca', 'Cesar', 'Chocó', 'Córdoba', 'Cundinamarca', 'Guainía', 'Guaviare', 'Huila', 'La Guajira', 'Magdalena', 'Meta', 'Nariño', 'Norte de Santander', 'Putumayo', 'Quindío', 'Risaralda', 'San Andrés y Providencia', 'Santander', 'Sucre', 'Tolima', 'Valle del Cauca', 'Vaupés', 'Vichada'];
   const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -124,6 +136,7 @@
         <div class="admin-item-info">
           <h3>${e(p.cliente_nombre || 'Sin nombre')}${lugarDe(p) ? ` <span class="ped-lugar">· ${e(lugarDe(p))}</span>` : ''}</h3>
           <p class="admin-meta ped-resumen">${e(resumenItems(p))}</p>
+          ${etiquetaPago(p)}
           <p class="ped-total">${dinero(p.total)} <span class="admin-meta">· ${e(CANALES[p.canal] || p.canal)}${p.cupon ? ' · ' + e(p.cupon) : ''}${p.guia ? ' · Guía ' + e(p.guia) : ''}</span></p>
         </div>
         <div class="admin-item-acciones">
@@ -190,6 +203,12 @@
           <button id="pedGuiaGuardar" class="btn-secundario" type="button">Guardar</button>
         </div>
       </div>
+      ${p.pago_estado || p.estado === 'pendiente_pago' ? `<table class="ped-cliente ped-pago">
+        ${fila('Pago', p.pago_estado ? `${PAGO_TXT[p.pago_estado] || p.pago_estado}${p.pago_metodo ? ' · ' + medio(p.pago_metodo) : ''}` : 'Sin pagar todavía')}
+        ${fila('Pagado el', p.pagado_en ? fechaHora(p.pagado_en) : '')}
+        ${fila('Vence', p.estado === 'pendiente_pago' && p.pago_vence ? fechaHora(p.pago_vence) + ' (si no paga, se cancela solo)' : '')}
+        ${fila('Referencia', p.pago_referencia)}${fila('Transacción Wompi', p.pago_transaccion)}
+      </table>` : ''}
       <table class="ped-cliente">
         ${fila('Nombre', p.cliente_nombre)}${fila('Cédula', p.cedula)}${fila('Celular', p.celular)}
         ${fila('Ciudad', lugarDe(p))}${fila('Dirección', p.direccion)}${fila('Barrio', p.barrio)}${fila('Notas', p.notas)}

@@ -376,3 +376,12 @@ select.ped-estado { background: #0f0f0f; border: 1px solid #2f2f2f; color: #fff;
 /* Sección Clientes */
 #subClientes .admin-ayuda { margin-top: 1rem; }
 .cli-tuya { max-width: 260px; text-align: right; margin: 0; }
+
+/* Pagos en línea (Wompi) */
+.ped-pendiente_pago { border-left: 3px solid #6b6b6b; }
+.ped-pendiente_pago select.ped-estado { color: #bdbdbd; }
+.pago-badge { display: inline-block; margin-top: .35rem; font-size: .74rem; }
+.pago-ok { background: rgba(46,160,67,.14); color: #56d364; border-color: #1f5a2a; }
+.pago-espera { background: rgba(255,255,255,.05); color: #bdbdbd; border-color: #444; }
+.pago-mal { background: rgba(248,81,73,.12); color: #ff7b72; border-color: #6e1f1a; }
+.ped-pago { margin-bottom: .8rem; }
