@@ -293,7 +293,7 @@ $cron$;
  y ejecútala. Para pasar a producción, ejecútala otra vez con las llaves prod.
 
 insert into public.pagos_config (id, llave_publica, secreto_integridad, secreto_eventos)
-values (true, 'pub_test_GPy65QEVan2ckNWAQ4ApCX9XOIKKg29t', 'test_integrity_RV5QlPuQ5DCvssY4hHC1nYSDp2bYpWvd', 'test_events_Twb06u4G6wLxZc9sXPlt9Z2HkjQhpM2D')
+values (true, 'pub_prod_n75ZoykJKvkdrVTnzZrpZqXc4twB1tyF', 'prod_integrity_27ROefy6j0OiphAexfSEjJHRMbFusiUJ', 'prod_events_KU7sk7V7PnDlhqEjBvg1OM9h4t0mvVEO')
 on conflict (id) do update set llave_publica = excluded.llave_publica,
   secreto_integridad = excluded.secreto_integridad, secreto_eventos = excluded.secreto_eventos,
   activo = true, actualizado_en = now();

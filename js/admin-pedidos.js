@@ -638,8 +638,9 @@
         return;
       }
       const antes = new Map(pedidos.map((p) => [p.id, p]));
+      const yaHabiaLista = cargados; // si la lista ya estaba cargada (aunque vacía), se avisa lo nuevo
       if (!(await cargar(true))) return;
-      if (avisar && antes.size) {
+      if (avisar && yaHabiaLista) {
         pedidos.forEach((p) => {
           const a = antes.get(p.id);
           if (!a) core.toast(`🛒 Pedido nuevo #${p.id}${p.estado === 'pendiente_pago' ? ' (esperando pago)' : ''}`);
