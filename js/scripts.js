@@ -455,7 +455,7 @@
       ? `<img class="product-img" src="${esc(imgs.frente)}" alt="${esc(p.nombre)} — frente" width="900" height="900" loading="lazy" decoding="async" />`
       : '';
     const vista = imgs?.espalda
-      ? `<div class="view-toggle" role="group" aria-label="Vista">
+      ? `<div class="view-toggle" role="group" aria-label="Vista" data-vista="frente">
            <button type="button" class="view-btn active" data-view="frente" aria-pressed="true">Frente</button>
            <button type="button" class="view-btn" data-view="espalda" aria-pressed="false">Espalda</button>
          </div>` : '';
@@ -900,6 +900,7 @@
     const vb = e.target.closest('.view-btn');
     if (vb) {
       $$('.view-btn', card).forEach((b) => { b.classList.toggle('active', b === vb); b.setAttribute('aria-pressed', String(b === vb)); });
+      vb.closest('.view-toggle')?.setAttribute('data-vista', vb.dataset.view);
       actualizarImagen(card, p);
       return;
     }
@@ -956,6 +957,44 @@
 
   const valorSel = (card, name) => (card.querySelector(`input[name="${CSS.escape(name)}"]:checked`) || card.querySelector(`input[type=hidden][name="${CSS.escape(name)}"]`))?.value || null;
 
+  // Cambio de foto con fundido suave (frente ↔ espalda, o al cambiar de color):
+  // la foto nueva se carga primero y aparece encima de la anterior, sin saltos.
+  function cambiarFoto(img, src) {
+    const actual = img.dataset.objetivo || img.getAttribute('src');
+    if (actual === src) return;
+    img.dataset.objetivo = src; // la última que se pidió (si tocan rápido varias veces, gana esta)
+    const media = img.parentElement;
+    media.querySelectorAll('.foto-fundido').forEach((x) => x.remove());
+    img.classList.remove('foto-saliendo');
+    if (reduceMotion || !img.complete || !img.naturalWidth) { img.src = src; return; }
+    const capa = new Image();
+    capa.className = 'product-img foto-fundido';
+    capa.alt = ''; capa.setAttribute('aria-hidden', 'true'); capa.decoding = 'async';
+    capa.width = img.width || 900; capa.height = img.height || 900;
+    let listo = false;
+    const mostrar = () => {
+      if (listo || !img.isConnected || img.dataset.objetivo !== src) return; listo = true;
+      img.after(capa);
+      // la anterior se desvanece mientras entra la nueva (fotos con fondo transparente:
+      // así nunca se ven las dos estampas una encima de la otra)
+      requestAnimationFrame(() => requestAnimationFrame(() => { capa.classList.add('visible'); img.classList.add('foto-saliendo'); }));
+      setTimeout(() => {
+        if (img.dataset.objetivo !== src) return; // ya pidieron otra
+        img.src = src;
+        const quitar = () => {
+          img.style.transition = 'none'; img.classList.remove('foto-saliendo');
+          capa.remove();
+          requestAnimationFrame(() => { img.style.transition = ''; });
+        };
+        if (img.complete) quitar(); else { img.addEventListener('load', quitar, { once: true }); img.addEventListener('error', quitar, { once: true }); }
+      }, 440);
+    };
+    capa.onload = mostrar;
+    capa.onerror = () => { img.src = src; };
+    capa.src = src;
+    if (capa.complete && capa.naturalWidth) mostrar();
+  }
+
   function actualizarImagen(card, p) {
     const img = $('.product-img', card);
     if (!img) return;
@@ -964,7 +1003,7 @@
     if (!imgs) return;
     const vista = $('.view-btn.active', card)?.dataset.view || 'frente';
     const src = imgs[vista] || imgs.frente;
-    if (img.getAttribute('src') !== src) img.src = src;
+    cambiarFoto(img, src);
     img.alt = `${p.nombre} — ${vista}`;
     $('.foto-ref', card)?.classList.toggle('hidden', !imgs.referencia);
   }
