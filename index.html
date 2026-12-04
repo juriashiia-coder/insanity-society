@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#000000" />
   <title>Insanity Society — Ropa de entrenamiento con carácter</title>
-  <meta name="description" content="Insanity Society: marca colombiana de ropa oversize y de entrenamiento. Colecciones con historia: KYO-KI, SHOKA, SHUGO, BLOOD AND STEEL, RAIJIN y más. Pedidos por WhatsApp a todo Colombia." />
+  <meta name="description" content="Insanity Society: marca colombiana de ropa oversize y de entrenamiento. Colecciones con historia: KYO-KI, SHOKA, SHUGO, BLOOD AND STEEL, RAIJIN y más. Compra en línea con envíos a todo Colombia." />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Insanity Society — No es solo ropa. Es un manifiesto." />
   <meta property="og:description" content="Ropa de entrenamiento con carácter. Fuerza, disciplina, dolor y gloria." />
@@ -126,9 +126,29 @@
 
       <div class="home-strip" id="homeStrip">
         <div><strong>Envíos</strong><span>a todo Colombia</span></div>
-        <div><strong>Pedido directo</strong><span>por WhatsApp</span></div>
+        <div><strong>Pedido directo</strong><span>por la WEB</span></div>
         <div><strong>Qatar Premium</strong><span>240 g · corte oversize</span></div>
       </div>
+      <script>
+        // Textos de la portada guardados de la última visita (lo que editas en el panel):
+        // se ponen antes de que se vea la página, así al recargar nunca sale un texto viejo.
+        (function () {
+          try {
+            var c = JSON.parse(localStorage.getItem('insanity-cache-contenido') || 'null');
+            var ini = c && c.v && c.v.inicio; if (!ini) return;
+            var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (x) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]; }); };
+            var txt = function (id, v) { var el = document.getElementById(id); if (el && v && String(v).trim()) el.textContent = v; };
+            if (ini.titulo && String(ini.titulo).trim()) document.getElementById('home-title').innerHTML = esc(ini.titulo).replace(/\n/g, '<br />');
+            txt('home-sub', ini.subtitulo); txt('home-btn-tienda', ini.boton_tienda); txt('home-btn-colecciones', ini.boton_colecciones);
+            if (Array.isArray(ini.franja)) {
+              var f = ini.franja.filter(function (x) { return x && (x.titulo || x.texto); });
+              var tira = document.getElementById('homeStrip');
+              tira.innerHTML = f.map(function (x) { return '<div><strong>' + esc(x.titulo) + '</strong><span>' + esc(x.texto) + '</span></div>'; }).join('');
+              tira.style.setProperty('--cols', f.length || 1); tira.hidden = !f.length;
+            }
+          } catch (e) { /* sin caché: quedan los textos de arriba */ }
+        })();
+      </script>
 
       <a id="preventaBanner" class="preventa-banner" href="#preventa" data-tab="preventa" hidden>
         <span class="preventa-banner-tag">⏳ Preventa abierta</span>
@@ -373,7 +393,7 @@
     <!-- PREVENTA -->
     <section id="preventa" class="tab-content" aria-labelledby="preventa-title" hidden>
       <h2 id="preventa-title">Preventa</h2>
-      <p class="seccion-intro">Aparta las prendas antes de su lanzamiento. Son por tiempo y unidades limitadas: cuando cierra la preventa, ya no se pueden pedir. Te confirmamos el pago y la fecha de entrega por WhatsApp.</p>
+      <p class="seccion-intro">Aparta las prendas antes de su lanzamiento. Son por tiempo y unidades limitadas: cuando cierra la preventa, ya no se pueden pedir. Pagas en línea al apartarlas y te confirmamos la fecha de entrega por WhatsApp.</p>
       <div id="preventaVacio" class="estado-vacio hidden">
         <p>No hay preventas abiertas en este momento.</p>
         <a class="btn-primario" href="#tienda" data-tab="tienda">Ir a la tienda</a>
