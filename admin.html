@@ -410,6 +410,14 @@
             <input id="pDestacado" type="checkbox" />
             <span>★ Destacado en Inicio <small class="admin-hint">(hasta 12, en carrusel)</small></span>
           </label>
+          <label class="check-row admin-check">
+            <input id="pNuevo" type="checkbox" />
+            <span>🆕 Etiqueta «NUEVO» <small class="admin-hint">(se quita sola en la fecha que elijas; por defecto, 30 días)</small></span>
+          </label>
+          <div id="pNuevoCampos" class="form-row hidden">
+            <label for="pNuevoHasta">Mostrar «NUEVO» hasta</label>
+            <input id="pNuevoHasta" type="date" />
+          </div>
           <div class="form-grid">
             <div class="form-row">
               <label for="pOfertaPct">Oferta: % de descuento</label>

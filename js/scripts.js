@@ -381,6 +381,8 @@
     return primera ? { ...p.imagenes[primera], referencia: true, colorRef: primera } : null;
   }
   // Ofertas: % de descuento por producto, con fecha de fin opcional
+  // Etiqueta NUEVO: el panel pone una fecha (nuevo_hasta) y se quita sola cuando pasa
+  const esNuevo = (p) => !!p?.nuevo_hasta && new Date(p.nuevo_hasta) > new Date();
   const ofertaActiva = (p) => {
     const pct = Number(p.oferta_pct) || 0;
     return pct > 0 && pct <= 90 && (!p.oferta_hasta || new Date(p.oferta_hasta) > new Date()) ? pct : 0;
@@ -463,6 +465,7 @@
         <div class="product-media ${imgs ? '' : 'sin-foto'}" data-label="${esc(p.coleccion)}">
           ${media}
           ${pct ? `<span class="badge-oferta">-${pct}%</span>` : ''}
+          ${esNuevo(p) ? '<span class="badge-nuevo">Nuevo</span>' : ''}
           ${sinUnidades ? '<span class="badge-agotado">Agotado</span>' : ''}
           <span class="foto-ref ${imgs?.referencia ? '' : 'hidden'}">Foto de referencia</span>
           ${vista}
@@ -520,7 +523,7 @@
     const precio = p.precio == null ? 'Precio por confirmar'
       : (p.variantes?.length > 1 && new Set(p.variantes.map((v) => v.precio)).size > 1 ? '<span class="mini-desde">Desde</span> ' : '') + precioHtml(p, p.variantes?.length ? p.variantes.reduce((a, b) => (b.precio < a.precio ? b : a)).nombre : undefined);
     return `
-      <article class="card producto producto-mini${agotado(p) || preventaCerrada(p) ? ' is-agotado' : ''}${pct ? ' con-oferta' : ''}${p.preventa ? ' con-preventa' : ''}" data-id="${esc(p.id)}">
+      <article class="card producto producto-mini${agotado(p) || preventaCerrada(p) ? ' is-agotado' : ''}${pct ? ' con-oferta' : ''}${p.preventa ? ' con-preventa' : ''}${esNuevo(p) ? ' con-nuevo' : ''}" data-id="${esc(p.id)}">
         ${botonFav(p)}
         <button type="button" class="product-media mini-media ${imgs ? '' : 'sin-foto'}" data-label="${esc(p.coleccion)}" data-abrir aria-label="Ver detalles de ${esc(p.nombre)}">
           ${imgs ? `<img class="product-img" src="${esc(imgs.frente)}" alt="${esc(p.nombre)}" width="900" height="900" loading="lazy" decoding="async" />` : ''}
@@ -528,6 +531,7 @@
           ${pct ? `<span class="badge-oferta">-${pct}%</span>` : ''}
           ${agotado(p) && !p.preventa ? '<span class="badge-agotado">Agotado</span>' : ''}
           ${p.preventa ? `<span class="badge-preventa">${preventaCerrada(p) ? 'Preventa cerrada' : agotado(p) ? 'Preventa · agotada' : 'Preventa'}</span>` : ''}
+          ${esNuevo(p) ? '<span class="badge-nuevo">Nuevo</span>' : ''}
         </button>
         <div class="producto-info mini-info">
           <p class="producto-col">${esc(p.coleccion)}</p>
@@ -1653,7 +1657,7 @@
   const btnFiltros = $('#openFilters');
 
   const valoresDe = {
-    oferta: (p) => [...(ofertaActiva(p) ? ['En oferta'] : []), ...(enPreventa(p) ? ['Preventa'] : [])],
+    oferta: (p) => [...(esNuevo(p) ? ['Nuevo'] : []), ...(ofertaActiva(p) ? ['En oferta'] : []), ...(enPreventa(p) ? ['Preventa'] : [])],
     categoria: (p) => [p.categoria],
     coleccion: (p) => [p.coleccion],
     talla: (p) => p.tallas,
@@ -1691,7 +1695,7 @@
   let busqueda = '';
   const textoBuscable = new Map();
   const buscable = (p) => {
-    if (!textoBuscable.has(p.id)) textoBuscable.set(p.id, normal([p.nombre, p.coleccion, CATEGORIAS[p.categoria] || p.categoria, p.descripcion, p.material, (p.colores || []).join(' '), (p.variantes || []).map((v) => v.nombre).join(' ')].join(' ')));
+    if (!textoBuscable.has(p.id)) textoBuscable.set(p.id, normal([esNuevo(p) ? 'nuevo novedad' : '', p.nombre, p.coleccion, CATEGORIAS[p.categoria] || p.categoria, p.descripcion, p.material, (p.colores || []).join(' '), (p.variantes || []).map((v) => v.nombre).join(' ')].join(' ')));
     return textoBuscable.get(p.id);
   };
   const coincideTexto = (p) => !busqueda || normal(busqueda).split(/\s+/).filter(Boolean).every((w) => buscable(p).includes(w));

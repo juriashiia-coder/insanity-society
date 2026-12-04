@@ -393,3 +393,7 @@ select.ped-estado { background: #0f0f0f; border: 1px solid #2f2f2f; color: #fff;
 .en-vivo { align-self: center; font-size: .78rem; font-weight: 800; color: #56d364; white-space: nowrap; }
 .en-vivo[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .btn-refrescar.girando span { animation: none; } }
+
+/* Etiqueta NUEVO */
+.admin-badge--nuevo { background: rgba(255,255,255,.1); color: #fff; border-color: #777; }
+#pNuevoCampos { max-width: 320px; margin: -.2rem 0 .8rem; }

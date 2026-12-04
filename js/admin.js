@@ -34,6 +34,7 @@
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Sin conexión con Supabase. Revisa tu internet y js/config.js.';
     if (/'stock'|stock column|column.*stock/i.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar el inventario: ejecuta supabase/inventario.sql en Supabase (SQL Editor).';
     if (/preventa|usos_por_cliente|usos_maximos/i.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar preventa y límites de cupones: ejecuta supabase/cupones-preventa.sql en Supabase (SQL Editor).';
+    if (/nuevo_hasta/i.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar la etiqueta NUEVO: ejecuta supabase/novedades.sql en Supabase (SQL Editor).';
     if (/destacado|oferta_pct|oferta_hasta|cupones|validar_cupon/i.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar las promociones: ejecuta supabase/promos.sql en Supabase (SQL Editor).';
     if (/pedidos|crear_pedido/i.test(m) && /does not exist|schema cache|could not find/i.test(m)) return 'Falta activar los pedidos: ejecuta supabase/pedidos.sql en Supabase (SQL Editor).';
     return m;
@@ -109,10 +110,12 @@
     if (e === 'agotado') return '<span class="admin-badge admin-badge--agotado">Agotado</span>';
     return `<span class="admin-badge ${e === 'bajo' ? 'admin-badge--bajo' : 'admin-badge--stock'}">${unidades(p)} und.${e === 'bajo' ? ' · revisar' : ''}</span>`;
   }
+  const nuevoVigente = (p) => !!p.nuevo_hasta && new Date(p.nuevo_hasta) > new Date();
   const ofertaVigente = (p) => Number(p.oferta_pct) > 0 && (!p.oferta_hasta || new Date(p.oferta_hasta) > new Date());
   const fechaCorta = (f) => new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
   // Fecha (YYYY-MM-DD) <-> fin de ese día en hora de Colombia
   const aFinDeDia = (d) => (d ? `${d}T23:59:59-05:00` : null);
+  const en30Dias = () => aFechaInput(new Date(Date.now() + 30 * 864e5).toISOString());
   const aFechaInput = (iso) => { if (!iso) return ''; const d = new Date(new Date(iso).getTime() - 5 * 3600 * 1000); return d.toISOString().slice(0, 10); };
   const primeraFoto = (p) => { const i = p.imagenes && Object.values(p.imagenes)[0]; return i?.frente || i?.espalda || null; };
 
@@ -134,7 +137,7 @@
         <div class="admin-item-info">
           <p class="producto-col">${esc(p.coleccion)}</p>
           <h3>${esc(p.nombre)}</h3>
-          ${p.destacado || p.oferta_pct || p.stock || p.preventa ? `<p class="admin-badges">${p.preventa ? `<span class="admin-badge admin-badge--preventa${p.preventa_hasta && new Date(p.preventa_hasta) < new Date() ? ' is-vencida' : ''}">⏳ Preventa${p.preventa_hasta ? ' hasta ' + esc(fechaCorta(p.preventa_hasta)) : ''}</span>` : ''}${badgeStock(p)}${p.destacado ? '<span class="admin-badge">★ Destacado</span>' : ''}${p.oferta_pct ? `<span class="admin-badge admin-badge--oferta${ofertaVigente(p) ? '' : ' is-vencida'}">-${p.oferta_pct}%${p.oferta_hasta ? ' hasta ' + esc(fechaCorta(p.oferta_hasta)) : ''}${ofertaVigente(p) ? '' : ' (vencida)'}</span>` : ''}</p>` : ''}
+          ${p.destacado || p.oferta_pct || p.stock || p.preventa || nuevoVigente(p) ? `<p class="admin-badges">${nuevoVigente(p) ? `<span class="admin-badge admin-badge--nuevo">🆕 Nuevo hasta ${esc(fechaCorta(p.nuevo_hasta))}</span>` : ''}${p.preventa ? `<span class="admin-badge admin-badge--preventa${p.preventa_hasta && new Date(p.preventa_hasta) < new Date() ? ' is-vencida' : ''}">⏳ Preventa${p.preventa_hasta ? ' hasta ' + esc(fechaCorta(p.preventa_hasta)) : ''}</span>` : ''}${badgeStock(p)}${p.destacado ? '<span class="admin-badge">★ Destacado</span>' : ''}${p.oferta_pct ? `<span class="admin-badge admin-badge--oferta${ofertaVigente(p) ? '' : ' is-vencida'}">-${p.oferta_pct}%${p.oferta_hasta ? ' hasta ' + esc(fechaCorta(p.oferta_hasta)) : ''}${ofertaVigente(p) ? '' : ' (vencida)'}</span>` : ''}</p>` : ''}
           <p class="admin-meta">${esc(precio)} · ${esc(p.colores.join(', '))} · ${esc(p.tallas.join(' '))}</p>
         </div>
         <div class="admin-item-acciones">
@@ -188,6 +191,9 @@
     $('#pOrden').value = p?.orden ?? (Math.max(0, ...productos.map((x) => x.orden || 0)) + 10);
     $('#pActivo').checked = p ? p.activo : true;
     $('#pDestacado').checked = !!p?.destacado;
+    $('#pNuevo').checked = !!p && nuevoVigente(p);
+    $('#pNuevoHasta').value = p && nuevoVigente(p) ? aFechaInput(p.nuevo_hasta) : '';
+    $('#pNuevoCampos').classList.toggle('hidden', !$('#pNuevo').checked);
     $('#pOfertaPct').value = p?.oferta_pct || '';
     $('#pOfertaHasta').value = aFechaInput(p?.oferta_hasta);
     $('#pPreventa').checked = !!p?.preventa;
@@ -428,6 +434,10 @@
       orden: parseInt($('#pOrden').value, 10) || 0,
       activo: $('#pActivo').checked,
       destacado: $('#pDestacado').checked,
+      // La etiqueta NUEVO solo se envía si la columna ya existe (supabase/novedades.sql) o si se marcó
+      ...(productos.some((x) => 'nuevo_hasta' in x) || $('#pNuevo').checked ? {
+        nuevo_hasta: $('#pNuevo').checked ? aFinDeDia($('#pNuevoHasta').value || en30Dias()) : null
+      } : {}),
       oferta_pct: Math.min(90, parseInt($('#pOfertaPct').value, 10) || 0) || null,
       oferta_hasta: (parseInt($('#pOfertaPct').value, 10) || 0) ? aFinDeDia($('#pOfertaHasta').value) : null,
       // Las columnas de preventa solo se envían si ya existen (supabase/cupones-preventa.sql)
@@ -441,6 +451,9 @@
         : null
     };
 
+    if (fila.nuevo_hasta && new Date(fila.nuevo_hasta) < new Date()) {
+      errorEn('#editorError', 'La fecha de «NUEVO» ya pasó. Elige una fecha futura o desmarca la etiqueta.'); return;
+    }
     if (fila.preventa && fila.preventa_hasta && new Date(fila.preventa_hasta) < new Date()) {
       errorEn('#editorError', 'La fecha de cierre de la preventa ya pasó. Elige una fecha futura o desmarca «En preventa».'); return;
     }
@@ -524,4 +537,11 @@
 
   sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_OUT') revisarSesion(); });
   revisarSesion();
+
+  // Etiqueta NUEVO: al marcarla se propone una fecha (30 días) que se puede cambiar
+  document.getElementById('pNuevo')?.addEventListener('change', (e) => {
+    document.getElementById('pNuevoCampos').classList.toggle('hidden', !e.target.checked);
+    const f = document.getElementById('pNuevoHasta');
+    if (e.target.checked && !f.value) f.value = en30Dias();
+  });
 })();
