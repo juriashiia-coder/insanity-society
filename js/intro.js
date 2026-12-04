@@ -18,7 +18,8 @@
   // Vuelve de pagar en Wompi (?id=…&env=…): directo al resultado del pago
   if (/[?&]id=/.test(location.search) && /[?&]env=/.test(location.search)) enlaceCuenta = true;
   var menosMovimiento = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (yaVista() || enlaceCuenta || menosMovimiento) { intro.remove(); return; }
+  // (index.html ya lo decidió al instante con la clase sin-intro / con-intro)
+  if (raiz.classList.contains('sin-intro') || yaVista() || enlaceCuenta || menosMovimiento) { intro.remove(); raiz.classList.remove('con-intro'); return; }
 
   raiz.classList.add('con-intro');
   var video = intro.querySelector('.intro-video');

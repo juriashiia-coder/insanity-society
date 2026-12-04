@@ -23,6 +23,15 @@
   };
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // Al recargar con la sesión abierta, el ícono de cuenta sale "con sesión" desde el
+  // primer instante (antes salía blanco un momento hasta confirmar la sesión).
+  try {
+    if (localStorage.getItem('insanity-cuenta') && localStorage.getItem('insanity-ui-sesion') === '1') {
+      $('#btnCuenta')?.classList.add('active');
+      const pt = $('.cuenta-punto'); if (pt) pt.hidden = false;
+    }
+  } catch { /* sin almacenamiento */ }
+
   const toastEl = $('#toast');
   let toastTimer;
   function toast(msg) {
@@ -77,7 +86,7 @@
       a.classList.toggle('active', activo);
       if (activo) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    $$('.btn-nav-icono').forEach((a) => a.classList.toggle('active', a.dataset.tab === id));
+    $$('.btn-nav-icono[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === id)); // (el de cuenta no: su color indica la sesión)
     setMenu(false);
     if (scroll) window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     const titulos = { home: 'Insanity Society — Ropa de entrenamiento con carácter', colecciones: 'Colecciones', sociedad: 'La Sociedad', tienda: 'Tienda', blog: 'Comunidad', favoritos: 'Favoritos', mispedidos: 'Mis pedidos', preventa: 'Preventa' };
@@ -124,13 +133,33 @@
       return await r.json();
     } finally { clearTimeout(timer); }
   }
+  // Lo último que se descargó queda guardado en el navegador: al volver o recargar,
+  // la tienda se pinta al instante con eso y en segundo plano se trae lo más reciente
+  // (si algo cambió, se actualiza solo). Así no se ven textos viejos ni "Cargando…".
+  const CACHE_PRODUCTOS = 'insanity-cache-productos';
+  const CACHE_CONTENIDO = 'insanity-cache-contenido';
+  const CACHE_MAX = 7 * 864e5; // una semana
+  const leerCache = (k) => { const c = storage.get(k); return c && Date.now() - (c.t || 0) < CACHE_MAX ? c.v : null; };
+  const normalizarProductos = (data) => data.map((p) => ({ ...p, variantes: p.variantes || undefined, imagenes: p.imagenes || undefined }));
+  const productosRed = conSupabase
+    ? leerTabla('productos?select=*&activo=eq.true&order=orden.asc,nombre.asc').then(normalizarProductos)
+    : Promise.reject(new Error('sin Supabase'));
+  const contenidoRed = conSupabase
+    ? leerTabla('contenido?select=clave,valor').then((filas) => Object.fromEntries(filas.map((f) => [f.clave, f.valor])))
+    : Promise.reject(new Error('sin Supabase'));
+  productosRed.catch(() => {}); contenidoRed.catch(() => {});
+  const cacheProductos = conSupabase ? leerCache(CACHE_PRODUCTOS) : null;
+  const cacheContenido = conSupabase ? leerCache(CACHE_CONTENIDO) : null;
+
   async function cargarProductos() {
     const local = window.PRODUCTOS_LOCAL || [];
     if (!conSupabase) return local;
+    if (cacheProductos?.length) return cacheProductos;
     if (catalogo) catalogo.innerHTML = '<p class="cargando-catalogo">Cargando productos…</p>';
     try {
-      const data = await leerTabla('productos?select=*&activo=eq.true&order=orden.asc,nombre.asc');
-      return data.map((p) => ({ ...p, variantes: p.variantes || undefined, imagenes: p.imagenes || undefined }));
+      const data = await productosRed;
+      storage.set(CACHE_PRODUCTOS, { t: Date.now(), v: data });
+      return data;
     } catch (err) {
       console.warn('No se pudo leer Supabase; se usa el catálogo local.', err);
       return local;
@@ -138,9 +167,11 @@
   }
   async function cargarContenido() {
     if (!conSupabase) return {};
+    if (cacheContenido) return cacheContenido;
     try {
-      const filas = await leerTabla('contenido?select=clave,valor');
-      return Object.fromEntries(filas.map((f) => [f.clave, f.valor]));
+      const c = await contenidoRed;
+      storage.set(CACHE_CONTENIDO, { t: Date.now(), v: c });
+      return c;
     } catch (err) {
       console.warn('No se pudo leer el contenido; se usan los textos del HTML.', err);
       return {};
@@ -623,6 +654,7 @@
     productoModal.classList.remove('hidden');
     document.body.classList.add('no-scroll');
     productoBody.scrollTop = 0;
+    if (typeof guardarEstadoTienda === 'function') try { guardarEstadoTienda(); } catch { /* aún no listo */ }
     $('#cerrarProducto')?.focus();
   }
   function cerrarProducto() {
@@ -630,6 +662,7 @@
     productoModal.classList.add('hidden');
     productoBody.innerHTML = '';
     document.body.classList.remove('no-scroll');
+    try { guardarEstadoTienda(); } catch { /* */ }
     focoAntesProducto?.focus?.();
   }
   [catalogo, destacadosGrid].filter(Boolean).forEach((cont) => cont.addEventListener('click', (e) => {
@@ -1178,6 +1211,7 @@
     if (btn) { btn.classList.toggle('active', dentro); btn.setAttribute('aria-label', dentro ? `Mi cuenta (${primerNombre()})` : 'Entrar o crear cuenta'); btn.title = dentro ? 'Mi cuenta' : 'Entrar o crear cuenta'; }
     $$('.menu-cuenta').forEach((el) => { el.textContent = dentro ? `Mi cuenta (${primerNombre()})` : 'Entrar / Crear cuenta'; });
     const pie = $('#vipPie'); if (pie) pie.hidden = !invitacionActiva || !!sesion;
+    try { if (dentro) localStorage.setItem('insanity-ui-sesion', '1'); else localStorage.removeItem('insanity-ui-sesion'); } catch { /* */ }
     if (!sesion) esAdmin = false;
     pintarAdmin();
   }
@@ -1652,7 +1686,16 @@
     });
   }
 
-  const coincide = (p) => Object.entries(filtros).every(([g, set]) => !set.size || valoresDe[g](p).some((v) => set.has(v)));
+  // Búsqueda por texto: nombre, colección, categoría, colores y descripción (sin importar tildes)
+  const normal = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let busqueda = '';
+  const textoBuscable = new Map();
+  const buscable = (p) => {
+    if (!textoBuscable.has(p.id)) textoBuscable.set(p.id, normal([p.nombre, p.coleccion, CATEGORIAS[p.categoria] || p.categoria, p.descripcion, p.material, (p.colores || []).join(' '), (p.variantes || []).map((v) => v.nombre).join(' ')].join(' ')));
+    return textoBuscable.get(p.id);
+  };
+  const coincideTexto = (p) => !busqueda || normal(busqueda).split(/\s+/).filter(Boolean).every((w) => buscable(p).includes(w));
+  const coincide = (p) => coincideTexto(p) && Object.entries(filtros).every(([g, set]) => !set.size || valoresDe[g](p).some((v) => set.has(v)));
 
   function aplicarFiltros() {
     let visibles = 0;
@@ -1666,7 +1709,9 @@
     const badge = $('#filtrosActivos');
     if (badge) { badge.textContent = activos; badge.classList.toggle('hidden', activos === 0); }
     const txt = $('#resultadosTxt');
-    if (txt) txt.textContent = activos ? `${visibles} producto${visibles === 1 ? '' : 's'}` : '';
+    if (txt) txt.textContent = activos || busqueda ? `${visibles} producto${visibles === 1 ? '' : 's'}` : '';
+    $('#clearFilters')?.toggleAttribute('hidden', !activos && !busqueda);
+    guardarEstadoTienda();
     const ap = $('#applyFilters');
     if (ap) ap.textContent = `Ver ${visibles} resultado${visibles === 1 ? '' : 's'}`;
   }
@@ -1678,7 +1723,33 @@
     aplicarFiltros();
   });
 
-  function limpiarFiltros() { Object.values(filtros).forEach((s) => s.clear()); renderOpcionesFiltro(); aplicarFiltros(); }
+  function limpiarFiltros() {
+    Object.values(filtros).forEach((s) => s.clear());
+    busqueda = ''; const bi = $('#buscarTienda'); if (bi) bi.value = '';
+    renderOpcionesFiltro(); aplicarFiltros();
+  }
+
+  // Lo que el cliente tenía en la tienda (filtros, búsqueda y producto abierto) se
+  // recuerda en esta pestaña: si recarga, vuelve tal cual estaba.
+  const CLAVE_ESTADO_TIENDA = 'insanity-estado-tienda';
+  function guardarEstadoTienda() {
+    try {
+      const abierto = productoModal && !productoModal.classList.contains('hidden') ? productoBody.firstElementChild?.dataset.id || null : null;
+      sessionStorage.setItem(CLAVE_ESTADO_TIENDA, JSON.stringify({
+        f: Object.fromEntries(Object.entries(filtros).map(([g, set]) => [g, [...set]])), q: busqueda, p: abierto
+      }));
+    } catch { /* sin almacenamiento */ }
+  }
+  let tBusca;
+  $('#buscarTienda')?.addEventListener('input', (e) => {
+    clearTimeout(tBusca);
+    tBusca = setTimeout(() => { busqueda = e.target.value.trim(); aplicarFiltros(); }, 150);
+  });
+  $('#buscarTienda')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+  // El panel de filtros va directo en <body>: dentro de la sección quedaba atrapado por su
+  // animación de entrada (en celular se cortaba y no se podía bajar hasta las últimas opciones).
+  if (panel && panel.parentElement !== document.body) document.body.append(panel);
+  if (filtersOverlay && filtersOverlay.parentElement !== document.body) document.body.append(filtersOverlay);
   function setPanel(open) {
     panel.classList.toggle('open', open);
     panel.setAttribute('aria-hidden', String(!open));
@@ -1694,8 +1765,20 @@
   $('#resetFilters')?.addEventListener('click', limpiarFiltros);
   $('#clearFilters')?.addEventListener('click', limpiarFiltros);
 
+  // Recuperar el estado guardado (si recargó en la tienda)
+  let productoARestaurar = null;
+  try {
+    const est = JSON.parse(sessionStorage.getItem(CLAVE_ESTADO_TIENDA) || 'null');
+    if (est && leerHash().id === 'tienda' && !leerHash().col) {
+      Object.entries(est.f || {}).forEach(([g, arr]) => { if (filtros[g]) arr.forEach((v) => filtros[g].add(v)); });
+      busqueda = est.q || '';
+      const bi = $('#buscarTienda'); if (bi) bi.value = busqueda;
+      productoARestaurar = est.p || null;
+    }
+  } catch { /* */ }
   renderOpcionesFiltro();
   aplicarFiltros();
+  if (productoARestaurar && productosPorId.has(productoARestaurar)) abrirProducto(productoARestaurar);
 
   // Filtrar por colección (desde #tienda/COLECCION o botones "Ver productos")
   const coleccionesConProductos = new Set(PRODUCTOS.map((p) => p.coleccion));
@@ -1719,6 +1802,28 @@
     btn.textContent = 'Ver productos →';
     card.appendChild(btn);
   });
+
+  // ---------- Datos frescos en segundo plano (cuando la tienda se pintó desde la caché) ----------
+  if (cacheContenido) {
+    contenidoRed.then((c) => {
+      storage.set(CACHE_CONTENIDO, { t: Date.now(), v: c });
+      if (JSON.stringify(c) === JSON.stringify(CONTENIDO)) return;
+      Object.keys(CONTENIDO).forEach((k) => delete CONTENIDO[k]);
+      Object.assign(CONTENIDO, c);
+      try { aplicarContenido(CONTENIDO); } catch (err) { console.warn('Contenido nuevo con formato inesperado', err); }
+    }).catch(() => { /* se queda lo guardado */ });
+  }
+  if (cacheProductos) {
+    productosRed.then((data) => {
+      storage.set(CACHE_PRODUCTOS, { t: Date.now(), v: data });
+      if (JSON.stringify(data) === JSON.stringify(PRODUCTOS)) return;
+      PRODUCTOS.splice(0, PRODUCTOS.length, ...data);
+      productosPorId.clear(); PRODUCTOS.forEach((p) => productosPorId.set(p.id, p));
+      textoBuscable.clear();
+      renderCatalogo(); renderDestacados(); renderOpcionesFiltro(); aplicarFiltros();
+      try { if (leerHash().id === 'favoritos') renderFavoritos(); if (leerHash().id === 'preventa') renderPreventa(); } catch { /* */ }
+    }).catch(() => { /* se queda lo guardado */ });
+  }
 
   // =========================================================
   // CHECKOUT → WHATSAPP

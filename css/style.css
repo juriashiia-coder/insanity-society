@@ -247,6 +247,7 @@ html { -webkit-tap-highlight-color: transparent; }
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 2600; width: min(360px, 92vw);
   display: flex; flex-direction: column; background: #111; border-right: 1px solid var(--line);
   box-shadow: 6px 0 30px rgba(0,0,0,.5); transform: translateX(-105%); transition: transform .3s ease; visibility: hidden;
+  height: 100vh; height: 100dvh;
 }
 .filters-panel.open { transform: none; visibility: visible; }
 .filters-header, .filters-footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .9rem 1rem; background: #0d0d0d; }
@@ -254,7 +255,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .filters-header h3 { color: var(--accent); }
 .filters-footer { border-top: 1px solid var(--line); }
 .filters-footer .btn-primario { flex: 1; }
-.filters-content { padding: 1rem; overflow-y: auto; flex: 1; }
+.filters-content { padding: 1rem; overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .filter-group { border: 0; margin-bottom: 1.1rem; }
 .filter-group legend { text-transform: uppercase; letter-spacing: 1px; font-family: var(--font-title); margin-bottom: .45rem; }
 .filter-options { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -656,7 +657,7 @@ html { -webkit-tap-highlight-color: transparent; }
   .producto--detalle .add-extra { display: inline; }
 }
 
-.producto-mini .producto-col { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.producto-mini .producto-col { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
 .producto--detalle:hover .product-img, .producto--detalle .product-img { transform: none; }
 
 /* ---------- Carrusel de destacados ---------- */
@@ -980,6 +981,7 @@ html { -webkit-tap-highlight-color: transparent; }
 
 /* ===== INTRO OFICIAL (animación de entrada) ===== */
 html.con-intro, html.con-intro body { overflow: hidden; }
+html.sin-intro #intro { display: none !important; }
 .intro {
   position: fixed; inset: 0; z-index: 10000; background: #000;
   display: grid; place-items: center; overflow: hidden;
@@ -1074,3 +1076,15 @@ html.con-intro, html.con-intro body { overflow: hidden; }
 .legal strong { color: #fff; }
 .legal-volver { margin-top: 2.5rem; }
 .check-row a { color: #fff; text-decoration: underline; }
+
+/* ---------- Buscador de la tienda ---------- */
+.buscar-tienda { position: relative; flex: 1 1 260px; display: flex; align-items: center; min-width: 0; }
+.buscar-tienda svg { position: absolute; left: .85rem; color: var(--muted); pointer-events: none; }
+.buscar-tienda input {
+  width: 100%; min-height: 44px; padding: .6rem .9rem .6rem 2.5rem; border-radius: 10px;
+  background: rgba(17,17,17,.92); border: 1px solid #333; color: #fff; font: inherit; font-size: 16px;
+}
+.buscar-tienda input::placeholder { color: #8a8a8a; }
+.buscar-tienda input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.buscar-tienda input::-webkit-search-cancel-button { filter: invert(1); cursor: pointer; }
+@media (max-width: 600px) { .buscar-tienda { flex-basis: 100%; } }

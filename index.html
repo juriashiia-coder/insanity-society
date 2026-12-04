@@ -25,6 +25,21 @@
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;700&family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet" />
   <link rel="preload" href="fonts/Android%20Assassin.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="stylesheet" href="css/style.css" />
+  <!-- Decide al instante (sin esperar descargas) si va la intro. Antes la página esperaba a
+       descargar intro.js y, al recargar, se veía un momento solo el fondo de lava. -->
+  <script>
+    (function () {
+      var no = true;
+      try {
+        var h = location.hash || '', q = location.search || '';
+        no = sessionStorage.getItem('insanity-intro') === '1'
+          || /access_token=|type=recovery|type=signup|error_description=/.test(h)
+          || (/[?&]id=/.test(q) && /[?&]env=/.test(q))
+          || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (e) { no = true; }
+      document.documentElement.classList.add(no ? 'sin-intro' : 'con-intro');
+    })();
+  </script>
 </head>
 <body>
   <!-- INTRO OFICIAL: animación de entrada (video PC / celular). Se muestra una vez por visita. -->
@@ -33,7 +48,7 @@
     <button type="button" class="intro-saltar">Saltar <span aria-hidden="true">›</span></button>
     <button type="button" class="intro-entrar">Entrar</button>
   </div>
-  <script src="js/intro.js"></script>
+  <script src="js/intro.js" defer></script>
 
   <a class="skip-link" href="#main">Saltar al contenido</a>
 
@@ -285,13 +300,17 @@
     <section id="tienda" class="tab-content" aria-labelledby="tienda-title" hidden>
       <h2 id="tienda-title">Tienda</h2>
       <div class="section-intro" id="tiendaIntro">
-        <p>Elige color, talla y agrega al carrito. Al confirmar, tu pedido llega directo a nuestro WhatsApp y te respondemos con el pago y el envío.</p>
+        <p>Elige color y talla, agrégalo al carrito y paga seguro aquí mismo con Nequi, tarjeta, PSE o Bancolombia. El envío lo pagas al recibir.</p>
       </div>
 
       <div class="filters-bar">
+        <label class="buscar-tienda">
+          <span class="visually-hidden">Buscar en la tienda</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="buscarTienda" type="search" placeholder="Buscar: chaqueta, Raijin, negro…" autocomplete="off" enterkeyhint="search" />
+        </label>
         <button id="openFilters" class="btn-primario" type="button" aria-controls="filtersPanel" aria-expanded="false">Filtros <span id="filtrosActivos" class="badge hidden">0</span></button>
-        <button id="clearFilters" class="btn-secundario" type="button">Limpiar</button>
-        <button id="btnGuia" class="btn-secundario" type="button" data-guia>Guía de tallas</button>
+        <button id="clearFilters" class="btn-secundario" type="button" hidden>Limpiar</button>
         <p id="resultadosTxt" class="resultados-txt" aria-live="polite"></p>
       </div>
 
