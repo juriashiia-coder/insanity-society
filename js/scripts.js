@@ -1696,7 +1696,7 @@
   const btnFiltros = $('#openFilters');
 
   const valoresDe = {
-    oferta: (p) => [...(esNuevo(p) ? ['Nuevo'] : []), ...(ofertaActiva(p) ? ['En oferta'] : []), ...(enPreventa(p) ? ['Preventa'] : [])],
+    oferta: (p) => [...(esNuevo(p) ? ['Nuevo'] : []), ...(p.destacado ? ['Destacados'] : []), ...(ofertaActiva(p) ? ['En oferta'] : []), ...(enPreventa(p) ? ['Preventa'] : [])],
     categoria: (p) => [p.categoria],
     coleccion: (p) => [p.coleccion],
     talla: (p) => p.tallas,
@@ -1705,7 +1705,10 @@
   const etiqueta = (grupo, v) => (grupo === 'categoria' ? CATEGORIAS[v] || v : v);
   const ORDEN_TALLAS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', 'Única'];
 
+  // Este grupo siempre muestra sus 4 opciones (aunque hoy no haya productos en alguna)
+  const OPCIONES_ESPECIALES = ['Nuevo', 'Destacados', 'En oferta', 'Preventa'];
   function opcionesUnicas(grupo) {
+    if (grupo === 'oferta') return OPCIONES_ESPECIALES;
     const set = new Set();
     PRODUCTOS.forEach((p) => valoresDe[grupo](p).forEach((v) => set.add(v)));
     const arr = Array.from(set);
@@ -1721,11 +1724,16 @@
       if (!cont) return;
       const opciones = opcionesUnicas(g);
       cont.closest('fieldset')?.toggleAttribute('hidden', !opciones.length);
-      cont.innerHTML = opciones.map((v) => `
-        <label class="chip">
-          <input type="checkbox" name="f-${g}" value="${esc(v)}" ${filtros[g].has(v) ? 'checked' : ''} />
-          <span>${g === 'color' ? `<i class="swatch" style="--sw:${colorCss(v)}"></i>` : ''}${esc(etiqueta(g, v))}</span>
-        </label>`).join('');
+      cont.innerHTML = opciones.map((v) => {
+        // En «Novedades, ofertas, preventa y destacados» se ve cuántos hay; si no hay ninguno, la opción queda apagada
+        const n = g === 'oferta' ? PRODUCTOS.filter((p) => valoresDe.oferta(p).includes(v)).length : null;
+        const apagada = n === 0 && !filtros[g].has(v);
+        return `
+        <label class="chip${apagada ? ' is-vacia' : ''}"${apagada ? ' title="Por ahora no hay productos aquí"' : ''}>
+          <input type="checkbox" name="f-${g}" value="${esc(v)}" ${filtros[g].has(v) ? 'checked' : ''} ${apagada ? 'disabled' : ''} />
+          <span>${g === 'color' ? `<i class="swatch" style="--sw:${colorCss(v)}"></i>` : ''}${esc(etiqueta(g, v))}${n !== null ? ` <small class="chip-num">${n}</small>` : ''}</span>
+        </label>`;
+      }).join('');
     });
   }
 

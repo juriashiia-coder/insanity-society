@@ -1122,3 +1122,8 @@ html.sin-intro #intro { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .foto-fundido, .view-toggle::before { transition: none; }
 }
+
+/* Opciones especiales del filtro: cantidad y opción apagada cuando no hay productos */
+.chip-num { font-size: .72em; opacity: .65; margin-left: .15rem; }
+.chip.is-vacia { cursor: not-allowed; }
+.chip.is-vacia > span { opacity: .4; }
