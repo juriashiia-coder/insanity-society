@@ -17,7 +17,7 @@
 
   const ESQUEMAS = {
     inicio: {
-      titulo: 'Inicio', ver: 'index.html#home',
+      titulo: 'Inicio', ver: '/',
       ayuda: 'La portada: lo primero que ve un cliente al entrar.',
       campos: [
         AREA('titulo', 'Título principal', { filas: 2, ayuda: 'Pulsa Enter para partirlo en dos líneas.' }),
@@ -34,7 +34,7 @@
       ]
     },
     colecciones: {
-      titulo: 'Colecciones', ver: 'index.html#colecciones',
+      titulo: 'Colecciones', ver: '/colecciones',
       ayuda: 'El nombre de cada colección debe coincidir con la "Colección" de sus productos para que aparezca el botón "Ver productos".',
       campos: [
         AREA('intro', 'Texto de introducción', { filas: 3 }),
@@ -54,7 +54,7 @@
       ]
     },
     sociedad: {
-      titulo: 'La Sociedad', ver: 'index.html#sociedad',
+      titulo: 'La Sociedad', ver: '/la-sociedad',
       ayuda: 'Quiénes son, qué representan y el manifiesto.',
       campos: [
         AREA('intro', 'Texto de introducción', { filas: 4 }),
@@ -66,12 +66,12 @@
       ]
     },
     tienda: {
-      titulo: 'Tienda', ver: 'index.html#tienda',
+      titulo: 'Tienda', ver: '/tienda',
       ayuda: 'El texto de arriba de la tienda. Los productos se editan en la pestaña Productos.',
       campos: [AREA('intro', 'Texto de introducción', { filas: 3 })]
     },
     comunidad: {
-      titulo: 'Comunidad', ver: 'index.html#blog',
+      titulo: 'Comunidad', ver: '/comunidad',
       ayuda: 'Eventos, rutinas, historias y anuncios. La primera publicación aparece primero.',
       campos: [
         { k: 'items', l: 'Publicaciones', t: 'lista', item: 'Publicación', tituloDe: 'titulo', alInicio: true,
@@ -91,7 +91,7 @@
       ]
     },
     general: {
-      titulo: 'General', ver: 'index.html',
+      titulo: 'General', ver: '/',
       ayuda: 'Datos que se usan en toda la web.',
       campos: [
         TXT('whatsapp', 'Número de WhatsApp para pedidos', { req: true, ayuda: 'Con indicativo 57 y sin espacios ni +. Ej: 573241457674', numerico: true }),

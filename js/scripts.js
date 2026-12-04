@@ -92,13 +92,75 @@
     const titulos = { home: 'Insanity Society — Ropa de entrenamiento con carácter', colecciones: 'Colecciones', sociedad: 'La Sociedad', tienda: 'Tienda', blog: 'Comunidad', favoritos: 'Favoritos', mispedidos: 'Mis pedidos', preventa: 'Preventa' };
     document.title = id === 'home' ? titulos.home : `${titulos[id]} | Insanity Society`;
   }
-  // Admite #tienda/RAIJIN para abrir la tienda filtrada por colección
+  // ---------- Direcciones limpias: /tienda, /colecciones, /mis-pedidos… ----------
+  // (antes eran #tienda, #colecciones…: esos enlaces viejos siguen funcionando y se
+  // convierten solos a la dirección nueva). /tienda/RAIJIN abre la tienda filtrada.
+  const RUTAS = { home: '', colecciones: 'colecciones', sociedad: 'la-sociedad', tienda: 'tienda', blog: 'comunidad', favoritos: 'favoritos', mispedidos: 'mis-pedidos', preventa: 'preventa' };
+  const ID_DE_RUTA = Object.fromEntries(Object.entries(RUTAS).map(([id, r]) => [r, id]));
+  const rutaDe = (id, col = null) => '/' + (RUTAS[id] ?? '') + (col ? '/' + encodeURIComponent(col) : '');
+  // Sección escrita a la antigua (#tienda, #tienda/RAIJIN, #blog). Los enlaces de cuenta
+  // (#access_token=…, #type=recovery…) no son secciones: llevan "=".
+  function seccionDesdeHash(h = location.hash) {
+    const t = decodeURIComponent(String(h).replace(/^#/, ''));
+    if (!t || t.includes('=')) return null;
+    const [id, col] = t.split('/');
+    const real = idsValidos.includes(id) ? id : ID_DE_RUTA[id];
+    return real ? { id: real, col: col || null } : null;
+  }
   const leerHash = () => {
-    const [id, col] = decodeURIComponent(location.hash.slice(1)).split('/');
-    return { id: id || 'home', col: col || null };
+    const h = seccionDesdeHash(); if (h) return h;
+    const [seg = '', col] = location.pathname.replace(/^\/+|\/+$/g, '').split('/');
+    const s1 = decodeURIComponent(seg);
+    const id = !s1 || s1 === 'index.html' ? 'home' : (ID_DE_RUTA[s1] || (idsValidos.includes(s1) ? s1 : 'home'));
+    return { id, col: col ? decodeURIComponent(col) : null };
   };
-  let filtrarColeccionDesdeHash = () => {}; // se define en la sección de filtros
+  const avisarRuta = () => window.dispatchEvent(new Event('rutacambio'));
+  function navegar(id, col = null, { reemplazar = false } = {}) {
+    const url = rutaDe(id, col);
+    if (url === location.pathname && !location.hash) { window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); return; }
+    history[reemplazar ? 'replaceState' : 'pushState'](null, '', url);
+    avisarRuta();
+  }
+  // Al abrir un enlace viejo con # (o una dirección que no existe), se deja la dirección limpia
+  {
+    const h = seccionDesdeHash();
+    const actual = leerHash();
+    if (h || rutaDe(actual.id, actual.col) !== location.pathname.replace(/\/+$/, '') && location.pathname !== '/') {
+      if (!/=/.test(location.hash)) history.replaceState(history.state, '', rutaDe(actual.id, actual.col) + location.search);
+    }
+  }
+  // Los enlaces de secciones muestran la dirección nueva (también al copiarlos o abrirlos en otra pestaña)
+  $$('a[href^="#"]').forEach((a) => { const h = seccionDesdeHash(a.getAttribute('href')); if (h) a.setAttribute('href', rutaDe(h.id, h.col)); });
+  // Clic en un enlace de sección: se cambia de sección sin recargar
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a[href]');
+    if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    const href = a.getAttribute('href');
+    if (href.startsWith('#')) {
+      const h = seccionDesdeHash(href);
+      if (h) { e.preventDefault(); navegar(h.id, h.col); return; }
+      // ancla interna de la página (ej. «Saltar al contenido»): solo desplazarse
+      const destino = href.length > 1 && document.getElementById(decodeURIComponent(href.slice(1)));
+      if (destino) { e.preventDefault(); destino.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }); destino.focus?.({ preventScroll: true }); }
+      return;
+    }
+    let url; try { url = new URL(href, location.origin); } catch { return; }
+    if (url.origin !== location.origin) return;
+    const [seg = '', col] = url.pathname.replace(/^\/+|\/+$/g, '').split('/');
+    const s1 = decodeURIComponent(seg);
+    const id = !s1 || s1 === 'index.html' ? (seccionDesdeHash(url.hash)?.id || 'home') : ID_DE_RUTA[s1];
+    if (!id) return; // otra página (privacidad.html, admin.html…): navegación normal
+    const c = s1 ? (col ? decodeURIComponent(col) : null) : (seccionDesdeHash(url.hash)?.col || null);
+    e.preventDefault(); navegar(id, c);
+  });
+  window.addEventListener('popstate', avisarRuta);
   window.addEventListener('hashchange', () => {
+    const h = seccionDesdeHash(); if (!h) return;
+    history.replaceState(history.state, '', rutaDe(h.id, h.col)); avisarRuta();
+  });
+  let filtrarColeccionDesdeHash = () => {}; // se define en la sección de filtros
+  window.addEventListener('rutacambio', () => {
     const { id, col } = leerHash();
     mostrarSeccion(id);
     if (id === 'tienda' && col) filtrarColeccionDesdeHash(col);
@@ -641,7 +703,7 @@
       if (destacadosGrid.clientWidth !== anchoPrevio) { anchoPrevio = destacadosGrid.clientWidth; revisarCarrusel(); }
     }, 150);
   });
-  window.addEventListener('hashchange', () => setTimeout(() => {
+  window.addEventListener('rutacambio', () => setTimeout(() => {
     if (destacadosGrid && destacadosGrid.clientWidth && destacadosGrid.clientWidth !== anchoPrevio) { anchoPrevio = destacadosGrid.clientWidth; revisarCarrusel(); }
   }, 50));
   renderDestacados();
@@ -872,7 +934,7 @@
     } catch { decir('No pudimos consultar ahora. Intenta de nuevo.', 'cupon-msg--error'); }
     finally { btn.disabled = false; }
   });
-  window.addEventListener('hashchange', () => {
+  window.addEventListener('rutacambio', () => {
     const { id } = leerHash();
     if (id === 'mispedidos') renderMisPedidos();
     if (id === 'favoritos') renderFavoritos();
@@ -1643,7 +1705,7 @@
     pintarCuenta();
     if (!cuentasActivas) return;
     // Volvió del enlace del correo o de Google: limpiar la dirección
-    if (tipoEnlace || errorEnlace || /access_token=/.test(location.hash)) history.replaceState(history.state, '', location.pathname + (leerHash().id !== 'home' && !/=/.test(location.hash) ? location.hash : ''));
+    if (tipoEnlace || errorEnlace || /access_token=/.test(location.hash)) history.replaceState(history.state, '', location.pathname);
     if (errorEnlace) { abrirCuenta('ingreso'); decirEn($('[data-form="ingreso"]', cuentaModal), 'El enlace venció o ya se usó. Entra con tu correo y contraseña, o pide uno nuevo en «¿Olvidaste tu contraseña?».'); return; }
     if (tipoEnlace === 'recovery' && sesion) { abrirCuenta('nueva-clave'); return; }
     if (tipoEnlace === 'email_change' && sesion) { await cargarCuenta(); pintarCuenta(); toast(`Listo: tu correo ahora es ${sesion.user.email}.`); return; }
@@ -1848,7 +1910,7 @@
     const col = slugsConProductos.get(slug(card.dataset.coleccion));
     if (!col) return;
     const btn = document.createElement('a');
-    btn.href = '#tienda/' + encodeURIComponent(col);
+    btn.href = rutaDe('tienda', col);
     btn.className = 'col-cta';
     btn.textContent = 'Ver productos →';
     card.appendChild(btn);
@@ -2139,7 +2201,7 @@
       if (!salio) {
         form.reset();
         setCheckout(false);
-        location.hash = '#mispedidos';
+        navegar('mispedidos');
         toast(`Tu pedido #${resultado} quedó guardado. Puedes pagarlo desde «Mis pedidos».`);
       }
     } finally {
@@ -2170,7 +2232,7 @@
     cont.hidden = !acciones.length;
     setPago(true);
   }
-  const irAMisPedidos = () => { setPago(false); location.hash = '#mispedidos'; renderMisPedidos(); };
+  const irAMisPedidos = () => { setPago(false); navegar('mispedidos'); renderMisPedidos(); };
   $('#cerrarPago')?.addEventListener('click', () => setPago(false));
   pagoModal?.addEventListener('click', (e) => { if (e.target === pagoModal) setPago(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pagoModal && !pagoModal.classList.contains('hidden')) setPago(false); });

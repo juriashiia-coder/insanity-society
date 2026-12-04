@@ -1,0 +1,12 @@
+# Direcciones limpias de la tienda (insanitysociety.com/tienda, /colecciones…).
+# Todas abren la misma página (index.html) y la web muestra la sección que corresponde.
+# "200" = se muestra la página sin cambiar la dirección que ve el cliente.
+/colecciones    /   200
+/colecciones/*  /   200
+/la-sociedad    /   200
+/tienda         /   200
+/tienda/*       /   200
+/comunidad      /   200
+/favoritos      /   200
+/mis-pedidos    /   200
+/preventa       /   200
