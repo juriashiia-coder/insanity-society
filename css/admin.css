@@ -412,3 +412,4 @@ select.ped-estado { background: #0f0f0f; border: 1px solid #2f2f2f; color: #fff;
 .admin-variante-propia { font-size: .85rem; }
 .admin-variante-extra { margin-top: .6rem; padding-top: .6rem; border-top: 1px dashed #333; display: grid; gap: .5rem; }
 .admin-sub { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #bbb; margin: .2rem 0 0; }
+.admin-pasar { width: 100%; margin: .2rem 0 .4rem; font-size: .85rem; }

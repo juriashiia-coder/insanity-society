@@ -441,6 +441,7 @@
           <input type="text" data-campo="precio" inputmode="numeric" value="${v.precio != null ? Number(v.precio).toLocaleString('es-CO') : ''}" placeholder="Precio" aria-label="Precio de la variante" />
           <button type="button" class="icon-btn" data-quitar="${i}" aria-label="Quitar variante">✕</button>
         </div>
+        ${estado.colores.length ? `<button type="button" class="btn-secundario admin-pasar" data-pasar="${i}">⇩ Pasar colores y fotos generales a ${esc(v.nombre || 'este material')}</button>` : ''}
         <label class="check-row admin-check admin-variante-propia">
           <input type="checkbox" data-propia="${i}" ${propios(v) ? 'checked' : ''} />
           <span>Colores y fotos propios para este material <small class="admin-hint">(si se ve distinto o tiene otros colores)</small></span>
@@ -469,9 +470,9 @@
     if (e.target.dataset.propia != null) {
       const v = estado.variantes[+e.target.dataset.propia];
       if (e.target.checked) {
-        // Arranca con los colores generales (luego se quitan/agregan los que apliquen)
+        // Arranca con los colores y fotos generales (luego se quitan/agregan los que apliquen)
         v.colores = [...estado.colores];
-        v.imagenes = v.imagenes || {};
+        v.imagenes = { ...JSON.parse(JSON.stringify(estado.imagenes || {})), ...(v.imagenes || {}) };
       } else {
         if (!estado.colores.length) {
           // Sin colores generales: los de este material pasan a ser los generales (con sus fotos)
@@ -495,8 +496,29 @@
       if (agregarColorEn(i, e.target.value)) $(`#pVariantes [data-nuevo-color="${i}"]`)?.focus();
     }
   });
+  // Pasa los colores y fotos generales a un material (sin borrar lo que ese material ya tenga)
+  function pasarGenerales(i) {
+    const v = estado.variantes[i];
+    v.colores = [...new Set([...(propios(v) ? v.colores : []), ...estado.colores])];
+    v.imagenes = v.imagenes || {};
+    let fotos = 0;
+    estado.colores.forEach((c) => {
+      const g = estado.imagenes[c];
+      if (!g) return;
+      const antes = Object.keys(v.imagenes[c] || {}).length;
+      v.imagenes[c] = { ...g, ...(v.imagenes[c] || {}) };
+      fotos += Object.keys(v.imagenes[c]).length - antes;
+    });
+    toast(`Listo: ${estado.colores.length} color${estado.colores.length === 1 ? '' : 'es'} y ${fotos} foto${fotos === 1 ? '' : 's'} pasados a ${v.nombre || 'este material'}. Recuerda pulsar Guardar.`);
+    if (todosPropios() && window.confirm('Todos los materiales ya tienen sus propios colores y fotos. ¿Vaciar los colores y fotos generales? (ya no se usan)')) {
+      estado.colores = []; estado.imagenes = {};
+    }
+    renderVariantes(); renderColores(); renderImagenes(); renderStock();
+  }
   $('#pVariantes').addEventListener('click', (e) => {
     if (accionColor(e)) return;
+    const pasar = e.target.closest('[data-pasar]');
+    if (pasar) { pasarGenerales(+pasar.dataset.pasar); return; }
     const add = e.target.closest('[data-agregar-color]');
     if (add) { const i = add.dataset.agregarColor; if (agregarColorEn(i, $(`#pVariantes [data-nuevo-color="${i}"]`).value)) $(`#pVariantes [data-nuevo-color="${i}"]`)?.focus(); return; }
     if (e.target.closest('.admin-quitar-foto')) { quitarFoto(e); return; }
