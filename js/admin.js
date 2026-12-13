@@ -184,8 +184,8 @@
       imagenes: JSON.parse(JSON.stringify(p?.imagenes || {})),
       stock: p?.stock && typeof p.stock === 'object' ? { ...p.stock } : null
     };
-    if (todosPropios() && estado.colores.length) {
-      const suma = [...new Set(estado.variantes.flatMap((v) => v.colores))];
+    if (algunPropio() && estado.colores.length) {
+      const suma = [...new Set(estado.variantes.filter(conPropios).flatMap((v) => v.colores))];
       if (estado.colores.length === suma.length && estado.colores.every((c, i) => c === suma[i]) && !Object.keys(estado.imagenes).length) estado.colores = [];
     }
     $('#editorTitulo').textContent = p ? 'Editar producto' : 'Nuevo producto';
@@ -308,6 +308,9 @@
   const coloresEnUso = () => [...new Set([...estado.colores, ...estado.variantes.flatMap((v) => (propios(v) ? v.colores : []))])];
   // Si todos los materiales tienen colores propios, los generales no hacen falta
   const todosPropios = () => estado.variantes.length > 0 && estado.variantes.every(propios);
+  // Basta con que un material tenga colores propios: los que no tengan usan los de ese material
+  const conPropios = (v) => propios(v) && v.colores.length > 0;
+  const algunPropio = () => estado.variantes.some(conPropios);
   const normColor = (v) => { const s = v.trim().replace(/\s+/g, ' '); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
 
   function chipsColoresHtml(a) {
@@ -340,9 +343,11 @@
         </div>
       </div>`).join('') || '<small class="admin-hint">Agrega colores para subir sus fotos.</small>';
   }
-  const AVISO_PROPIOS = '<small class="admin-hint">Todos los materiales tienen sus propios colores y fotos (abajo, en Variantes de material), así que aquí no hace falta ninguno.</small>';
-  function renderColores() { $('#pColores').innerHTML = !estado.colores.length && todosPropios() ? AVISO_PROPIOS : chipsColoresHtml('g'); }
-  function renderImagenes() { $('#pImagenes').innerHTML = !estado.colores.length && todosPropios() ? AVISO_PROPIOS : imagenesHtml('g'); }
+  const avisoPropios = () => `<small class="admin-hint">${todosPropios()
+    ? 'Todos los materiales tienen sus propios colores y fotos (abajo, en Variantes de material), así que aquí no hace falta ninguno.'
+    : 'Sin colores generales: los materiales sin colores propios muestran los colores y fotos de los que sí los tienen. Si quieres, agrega aquí colores generales.'}</small>`;
+  function renderColores() { $('#pColores').innerHTML = !estado.colores.length && algunPropio() ? avisoPropios() : chipsColoresHtml('g'); }
+  function renderImagenes() { $('#pImagenes').innerHTML = !estado.colores.length && algunPropio() ? avisoPropios() : imagenesHtml('g'); }
   // Vuelve a pintar el ámbito tocado (y el inventario, que usa todos los colores)
   function repintar(a) {
     if (a === 'g') { renderColores(); renderImagenes(); } else renderVariantes();
@@ -474,14 +479,8 @@
         v.colores = [...estado.colores];
         v.imagenes = { ...JSON.parse(JSON.stringify(estado.imagenes || {})), ...(v.imagenes || {}) };
       } else {
-        if (!estado.colores.length) {
-          // Sin colores generales: los de este material pasan a ser los generales (con sus fotos)
-          estado.colores = [...v.colores];
-          estado.imagenes = { ...JSON.parse(JSON.stringify(v.imagenes || {})), ...estado.imagenes };
-        } else {
-          const fotos = Object.values(v.imagenes || {}).some((x) => Object.keys(x).length);
-          if (fotos && !window.confirm(`Se quitarán los colores y fotos propios de «${v.nombre || 'este material'}». ¿Continuar?`)) { e.target.checked = true; return; }
-        }
+        const fotos = Object.values(v.imagenes || {}).some((x) => Object.keys(x).length);
+        if (fotos && !window.confirm(`Se quitarán los colores y fotos propios de «${v.nombre || 'este material'}». ¿Continuar?`)) { e.target.checked = true; return; }
         delete v.colores; delete v.imagenes;
       }
       renderVariantes(); renderColores(); renderImagenes(); renderStock();
@@ -591,11 +590,11 @@
       !$('#pNombre').value.trim() ? 'Escribe el nombre.' :
       !$('#pColeccion').value.trim() ? 'Escribe la colección.' :
       !estado.colores.length && !variantes.length ? 'Agrega al menos un color.' :
-      !estado.colores.length && !variantes.every(propios) ? 'Agrega al menos un color general, o marca «Colores y fotos propios» en todos los materiales.' :
+      !estado.colores.length && !variantes.some(conPropios) ? 'Agrega al menos un color general, o marca «Colores y fotos propios» en algún material y ponle sus colores.' :
       !estado.tallas.length ? 'Marca al menos una talla.' :
       variantes.some((v) => !v.nombre.trim() || v.precio == null) ? 'Cada variante necesita nombre y precio.' :
       new Set(variantes.map((v) => v.nombre.trim().toLowerCase())).size < variantes.length ? 'Dos variantes tienen el mismo nombre.' :
-      variantes.some((v) => propios(v) && !v.colores.length) ? 'Cada material con colores propios necesita al menos un color.' : null;
+      null;
     if (fallo) { errorEn('#editorError', fallo); return; }
 
     const limpiarFotos = (imgs, colores) => Object.fromEntries(Object.entries(imgs || {}).filter(([c, v]) => colores.includes(c) && Object.keys(v).length));
@@ -609,7 +608,7 @@
       // Si los generales están vacíos (todos los materiales tienen los suyos) se guardan todos los colores en uso
       colores: estado.colores.length ? estado.colores : coloresEnUso(),
       precio: variantes.length ? Math.min(...variantes.map((v) => v.precio)) : soloNumero($('#pPrecio').value),
-      variantes: variantes.length ? variantes.map((v) => (propios(v)
+      variantes: variantes.length ? variantes.map((v) => (conPropios(v)
         ? { nombre: v.nombre.trim(), precio: v.precio, colores: v.colores, imagenes: limpiarFotos(v.imagenes, v.colores) }
         : { nombre: v.nombre.trim(), precio: v.precio })) : null,
       imagenes: Object.keys(imagenes).length ? imagenes : null,
