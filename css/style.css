@@ -1127,3 +1127,6 @@ html.sin-intro #intro { display: none !important; }
 .chip-num { font-size: .72em; opacity: .65; margin-left: .15rem; }
 .chip.is-vacia { cursor: not-allowed; }
 .chip.is-vacia > span { opacity: .4; }
+
+/* Botón Frente/Espalda oculto cuando la foto elegida no tiene espalda */
+.view-toggle[hidden] { display: none !important; }

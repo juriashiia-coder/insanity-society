@@ -436,11 +436,22 @@
 
   const productosPorId = new Map(PRODUCTOS.map((p) => [p.id, p]));
 
-  function imagenesDe(p, color) {
-    if (!p.imagenes) return null;
-    if (p.imagenes[color]) return { ...p.imagenes[color], referencia: false };
-    const primera = Object.keys(p.imagenes)[0];
-    return primera ? { ...p.imagenes[primera], referencia: true, colorRef: primera } : null;
+  // Materiales con colores y fotos propios: una variante puede traer su propia lista de
+  // colores (v.colores) y sus fotos (v.imagenes). Si no, usa los del producto.
+  const varianteDe = (p, nombre) => p.variantes?.find((v) => v.nombre === nombre) || null;
+  const tienePropios = (v) => Array.isArray(v?.colores) && v.colores.length > 0;
+  const coloresDe = (p, varNombre) => { const v = varianteDe(p, varNombre); return tienePropios(v) ? v.colores : p.colores; };
+  // Todos los colores del producto (los generales + los de cada material): filtros, búsqueda, inventario
+  const todosLosColores = (p) => [...new Set([...(p.colores || []), ...(p.variantes || []).flatMap((v) => (tienePropios(v) ? v.colores : []))])];
+  function imagenesDe(p, color, varNombre) {
+    const v = varianteDe(p, varNombre);
+    const fuentes = tienePropios(v) ? [v.imagenes, p.imagenes] : [p.imagenes, ...(p.variantes || []).map((x) => x.imagenes)];
+    for (const imgs of fuentes) if (imgs?.[color]) return { ...imgs[color], referencia: false };
+    for (const imgs of fuentes) {
+      const primera = imgs && Object.keys(imgs)[0];
+      if (primera) return { ...imgs[primera], referencia: true, colorRef: primera };
+    }
+    return null;
   }
   // Ofertas: % de descuento por producto, con fecha de fin opcional
   // Etiqueta NUEVO: el panel pone una fecha (nuevo_hasta) y se quita sola cuando pasa
@@ -483,7 +494,7 @@
   const conInventario = (p) => !!p.stock && typeof p.stock === 'object' && !Array.isArray(p.stock);
   const stockDe = (p, color, talla) => (conInventario(p) ? Math.max(0, parseInt(p.stock[`${color}|${talla}`], 10) || 0) : Infinity);
   const colorDisponible = (p, c) => !conInventario(p) || p.tallas.some((t) => stockDe(p, c, t) > 0);
-  const agotado = (p) => conInventario(p) && !p.colores.some((c) => colorDisponible(p, c));
+  const agotado = (p) => conInventario(p) && !todosLosColores(p).some((c) => colorDisponible(p, c));
   const fechaCorta = (f) => new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 
   function chips(nombre, valores, tipo, seleccionado) {
@@ -507,17 +518,19 @@
   function tarjetaProducto(p, pref = 't') {
     const uid = `${pref}-${p.id}`;
     const pct = ofertaActiva(p);
-    const colorIni = p.colores.find((c) => colorDisponible(p, c)) || p.colores[0];
     const varIni = p.variantes?.[0]?.nombre;
-    const imgs = imagenesDe(p, colorIni);
+    const coloresIni = coloresDe(p, varIni);
+    const colorIni = coloresIni.find((c) => colorDisponible(p, c)) || coloresIni[0];
+    const imgs = imagenesDe(p, colorIni, varIni);
     const sinPrecio = p.precio == null;
     const sinUnidades = agotado(p);
 
     const media = imgs
       ? `<img class="product-img" src="${esc(imgs.frente)}" alt="${esc(p.nombre)} — frente" width="900" height="900" loading="lazy" decoding="async" />`
       : '';
-    const vista = imgs?.espalda
-      ? `<div class="view-toggle" role="group" aria-label="Vista" data-vista="frente">
+    const hayEspalda = !!imgs?.espalda || [p.imagenes, ...(p.variantes || []).map((v) => v.imagenes)].some((g) => g && Object.values(g).some((x) => x?.espalda));
+    const vista = hayEspalda
+      ? `<div class="view-toggle"${imgs?.espalda ? '' : ' hidden'} role="group" aria-label="Vista" data-vista="frente">
            <button type="button" class="view-btn active" data-view="frente" aria-pressed="true">Frente</button>
            <button type="button" class="view-btn" data-view="espalda" aria-pressed="false">Espalda</button>
          </div>` : '';
@@ -561,7 +574,7 @@
                href="https://wa.me/${numeroWa}?text=${encodeURIComponent(`Hola, quiero información y precio de: ${p.nombre}`)}">Consultar por WhatsApp</a>`
           : `
             ${p.variantes ? `<fieldset class="opciones"><legend>Material</legend>${chips('var-' + uid, p.variantes.map((v) => v.nombre), 'var', varIni)}</fieldset>` : ''}
-            <fieldset class="opciones"><legend>Color: <span class="color-sel">${esc(colorIni)}</span></legend>${p.colores.length > 1 ? chips('color-' + uid, p.colores, 'color', colorIni) : `<input type="hidden" name="color-${esc(uid)}" value="${esc(colorIni)}">`}</fieldset>
+            <fieldset class="opciones opciones-color"><legend>Color: <span class="color-sel">${esc(colorIni)}</span></legend>${opcionesColor(uid, coloresIni, colorIni)}</fieldset>
             <fieldset class="opciones"><legend>Talla <button type="button" class="guia-link" data-guia>Guía de tallas</button></legend>${chips('talla-' + uid, p.tallas, 'talla', p.tallas.length === 1 ? p.tallas[0] : null)}</fieldset>
             <p class="stock-msg" aria-live="polite"></p>
             <p class="opciones-error hidden" role="alert">Elige tu talla.</p>
@@ -569,6 +582,8 @@
         </div>
       </article>`;
   }
+
+  const opcionesColor = (uid, colores, sel) => (colores.length > 1 ? chips('color-' + uid, colores, 'color', sel) : `<input type="hidden" name="color-${esc(uid)}" value="${esc(sel)}">`);
 
   // Resumen de tallas: "XS – 3XL", "S · M · L" o "Talla única"
   function resumenTallas(t) {
@@ -579,9 +594,10 @@
   function tarjetaMini(p) {
     const pct = ofertaActiva(p);
     const imgs = imagenesDe(p, p.colores[0]);
+    const colTodos = todosLosColores(p);
     const max = 5;
-    const swatches = p.colores.slice(0, max).map((c) => `<i class="swatch" style="--sw:${colorCss(c)}" title="${esc(c)}"></i>`).join('')
-      + (p.colores.length > max ? `<span class="mini-mas">+${p.colores.length - max}</span>` : '');
+    const swatches = colTodos.slice(0, max).map((c) => `<i class="swatch" style="--sw:${colorCss(c)}" title="${esc(c)}"></i>`).join('')
+      + (colTodos.length > max ? `<span class="mini-mas">+${colTodos.length - max}</span>` : '');
     const precio = p.precio == null ? 'Precio por confirmar'
       : (p.variantes?.length > 1 && new Set(p.variantes.map((v) => v.precio)).size > 1 ? '<span class="mini-desde">Desde</span> ' : '') + precioHtml(p, p.variantes?.length ? p.variantes.reduce((a, b) => (b.precio < a.precio ? b : a)).nombre : undefined);
     return `
@@ -599,7 +615,7 @@
           <p class="producto-col">${esc(p.coleccion)}</p>
           <h4 class="producto-nombre">${esc(p.nombre)}</h4>
           <p class="precio">${precio}</p>
-          <p class="mini-resumen"><span class="mini-colores" aria-label="${p.colores.length} color${p.colores.length === 1 ? '' : 'es'}">${swatches}</span><span class="mini-tallas">${esc(resumenTallas(p.tallas))}</span></p>
+          <p class="mini-resumen"><span class="mini-colores" aria-label="${colTodos.length} color${colTodos.length === 1 ? '' : 'es'}">${swatches}</span><span class="mini-tallas">${esc(resumenTallas(p.tallas))}</span></p>
           ${enPreventa(p) ? `<p class="mini-preventa">⏳ ${spanCierre(p)}${p.preventa_entrega ? ` · <span class="mini-entrega">Entrega: ${esc(p.preventa_entrega)}</span>` : ''}</p>` : ''}
           <button type="button" class="btn-primario btn-bloque mini-btn" data-abrir>Ver detalles</button>
         </div>
@@ -973,14 +989,27 @@
     if (!card) return;
     const p = productosPorId.get(card.dataset.id);
     if (e.target.name.startsWith('color-')) { actualizarImagen(card, p); const cs = $('.color-sel', card); if (cs) cs.textContent = e.target.value; actualizarDisponibilidad(card, p); }
-    if (e.target.name.startsWith('var-')) $('.precio', card).innerHTML = precioHtml(p, e.target.value);
+    if (e.target.name.startsWith('var-')) {
+      $('.precio', card).innerHTML = precioHtml(p, e.target.value);
+      // Si este material tiene sus propios colores, se cambian las opciones de color (y la foto)
+      const uid = card.dataset.uid, fs = $('.opciones-color', card);
+      const colores = coloresDe(p, e.target.value);
+      const actual = valorSel(card, 'color-' + uid);
+      const lista = [...fs.querySelectorAll('input')].map((i) => i.value);
+      if (fs && lista.join('|') !== colores.join('|')) {
+        const sel = colores.includes(actual) ? actual : (colores.find((c) => colorDisponible(p, c)) || colores[0]);
+        fs.innerHTML = `<legend>Color: <span class="color-sel">${esc(sel)}</span></legend>${opcionesColor(uid, colores, sel)}`;
+        actualizarDisponibilidad(card, p);
+      }
+      actualizarImagen(card, p);
+    }
     if (e.target.name.startsWith('talla-')) { $('.opciones-error', card)?.classList.add('hidden'); mensajeStock(card, p); }
   }));
 
   function actualizarDisponibilidad(card, p) {
     if (!conInventario(p) || agotado(p)) return;
     const uid = card.dataset.uid;
-    const color = valorSel(card, 'color-' + uid) || p.colores[0];
+    const color = colorElegido(card, p);
     card.querySelectorAll(`input[type=radio][name="${CSS.escape('color-' + uid)}"]`).forEach((i) => {
       const ok = colorDisponible(p, i.value);
       i.disabled = !ok;
@@ -1001,7 +1030,7 @@
     if (!el) return;
     if (!conInventario(p)) { el.textContent = ''; return; }
     const uid = card.dataset.uid;
-    const color = valorSel(card, 'color-' + uid) || p.colores[0];
+    const color = colorElegido(card, p);
     const talla = valorSel(card, 'talla-' + uid);
     const n = talla ? stockDe(p, color, talla) : null;
     el.className = 'stock-msg';
@@ -1017,6 +1046,8 @@
     }
   }
 
+  const varElegida = (card, p) => (p.variantes ? valorSel(card, 'var-' + card.dataset.uid) || p.variantes[0]?.nombre : null);
+  const colorElegido = (card, p) => valorSel(card, 'color-' + card.dataset.uid) || coloresDe(p, varElegida(card, p))[0];
   const valorSel = (card, name) => (card.querySelector(`input[name="${CSS.escape(name)}"]:checked`) || card.querySelector(`input[type=hidden][name="${CSS.escape(name)}"]`))?.value || null;
 
   // Cambio de foto con fundido suave (frente ↔ espalda, o al cambiar de color):
@@ -1060,9 +1091,18 @@
   function actualizarImagen(card, p) {
     const img = $('.product-img', card);
     if (!img) return;
-    const color = valorSel(card, 'color-' + card.dataset.uid) || p.colores[0];
-    const imgs = imagenesDe(p, color);
+    const color = colorElegido(card, p);
+    const imgs = imagenesDe(p, color, varElegida(card, p));
     if (!imgs) return;
+    // si esta foto no tiene espalda, se vuelve al frente y se oculta el botón
+    const toggle = $('.view-toggle', card);
+    if (toggle) {
+      toggle.hidden = !imgs.espalda;
+      if (!imgs.espalda && $('.view-btn.active', card)?.dataset.view === 'espalda') {
+        $$('.view-btn', card).forEach((b) => { const on = b.dataset.view === 'frente'; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+        toggle.setAttribute('data-vista', 'frente');
+      }
+    }
     const vista = $('.view-btn.active', card)?.dataset.view || 'frente';
     const src = imgs[vista] || imgs.frente;
     cambiarFoto(img, src);
@@ -1106,7 +1146,7 @@
       card.querySelector(`input[name="${CSS.escape('talla-' + uid)}"]`)?.focus();
       return;
     }
-    const color = valorSel(card, 'color-' + uid) || p.colores[0];
+    const color = colorElegido(card, p);
     const variante = p.variantes ? valorSel(card, 'var-' + uid) : null;
     // Sin cuenta no se agrega: se recuerda la prenda y se agrega sola al entrar
     if (!cuentaLista()) {
@@ -1762,7 +1802,7 @@
     categoria: (p) => [p.categoria],
     coleccion: (p) => [p.coleccion],
     talla: (p) => p.tallas,
-    color: (p) => p.colores
+    color: (p) => todosLosColores(p)
   };
   const etiqueta = (grupo, v) => (grupo === 'categoria' ? CATEGORIAS[v] || v : v);
   const ORDEN_TALLAS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', 'Única'];
@@ -1804,7 +1844,7 @@
   let busqueda = '';
   const textoBuscable = new Map();
   const buscable = (p) => {
-    if (!textoBuscable.has(p.id)) textoBuscable.set(p.id, normal([esNuevo(p) ? 'nuevo novedad' : '', p.nombre, p.coleccion, CATEGORIAS[p.categoria] || p.categoria, p.descripcion, p.material, (p.colores || []).join(' '), (p.variantes || []).map((v) => v.nombre).join(' ')].join(' ')));
+    if (!textoBuscable.has(p.id)) textoBuscable.set(p.id, normal([esNuevo(p) ? 'nuevo novedad' : '', p.nombre, p.coleccion, CATEGORIAS[p.categoria] || p.categoria, p.descripcion, p.material, todosLosColores(p).join(' '), (p.variantes || []).map((v) => v.nombre).join(' ')].join(' ')));
     return textoBuscable.get(p.id);
   };
   const coincideTexto = (p) => !busqueda || normal(busqueda).split(/\s+/).filter(Boolean).every((w) => buscable(p).includes(w));

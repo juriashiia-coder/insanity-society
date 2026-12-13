@@ -95,15 +95,17 @@
     renderLista();
   }
 
+  // Colores de un producto incluyendo los de materiales con colores propios
+  const coloresDe = (p) => [...new Set([...(p.colores || []), ...(p.variantes || []).flatMap((v) => (Array.isArray(v.colores) ? v.colores : []))])];
   // Estado del inventario de un producto
   function estadoStock(p) {
     if (!p.stock || typeof p.stock !== 'object') return 'sin-control';
-    const vals = p.colores.flatMap((c) => p.tallas.map((t) => parseInt(p.stock[`${c}|${t}`], 10) || 0));
+    const vals = coloresDe(p).flatMap((c) => p.tallas.map((t) => parseInt(p.stock[`${c}|${t}`], 10) || 0));
     const total = vals.reduce((s, n) => s + n, 0);
     if (!total) return 'agotado';
     return vals.some((n) => n > 0 && n <= 3) || vals.some((n) => n === 0) ? 'bajo' : 'ok';
   }
-  const unidades = (p) => (p.stock ? p.colores.reduce((s, c) => s + p.tallas.reduce((x, t) => x + (parseInt(p.stock[`${c}|${t}`], 10) || 0), 0), 0) : null);
+  const unidades = (p) => (p.stock ? coloresDe(p).reduce((s, c) => s + p.tallas.reduce((x, t) => x + (parseInt(p.stock[`${c}|${t}`], 10) || 0), 0), 0) : null);
   function badgeStock(p) {
     const e = estadoStock(p);
     if (e === 'sin-control') return '';
@@ -117,7 +119,7 @@
   const aFinDeDia = (d) => (d ? `${d}T23:59:59-05:00` : null);
   const en30Dias = () => aFechaInput(new Date(Date.now() + 30 * 864e5).toISOString());
   const aFechaInput = (iso) => { if (!iso) return ''; const d = new Date(new Date(iso).getTime() - 5 * 3600 * 1000); return d.toISOString().slice(0, 10); };
-  const primeraFoto = (p) => { const i = p.imagenes && Object.values(p.imagenes)[0]; return i?.frente || i?.espalda || null; };
+  const primeraFoto = (p) => { const g = [p.imagenes, ...(p.variantes || []).map((v) => v.imagenes)].find((x) => x && Object.keys(x).length); const i = g && (g[p.colores?.[0]] || Object.values(g)[0]); return i?.frente || i?.espalda || null; };
 
   function renderLista() {
     const q = slug($('#buscar').value);
@@ -138,7 +140,7 @@
           <p class="producto-col">${esc(p.coleccion)}</p>
           <h3>${esc(p.nombre)}</h3>
           ${p.destacado || p.oferta_pct || p.stock || p.preventa || nuevoVigente(p) ? `<p class="admin-badges">${nuevoVigente(p) ? `<span class="admin-badge admin-badge--nuevo">🆕 Nuevo hasta ${esc(fechaCorta(p.nuevo_hasta))}</span>` : ''}${p.preventa ? `<span class="admin-badge admin-badge--preventa${p.preventa_hasta && new Date(p.preventa_hasta) < new Date() ? ' is-vencida' : ''}">⏳ Preventa${p.preventa_hasta ? ' hasta ' + esc(fechaCorta(p.preventa_hasta)) : ''}</span>` : ''}${badgeStock(p)}${p.destacado ? '<span class="admin-badge">★ Destacado</span>' : ''}${p.oferta_pct ? `<span class="admin-badge admin-badge--oferta${ofertaVigente(p) ? '' : ' is-vencida'}">-${p.oferta_pct}%${p.oferta_hasta ? ' hasta ' + esc(fechaCorta(p.oferta_hasta)) : ''}${ofertaVigente(p) ? '' : ' (vencida)'}</span>` : ''}</p>` : ''}
-          <p class="admin-meta">${esc(precio)} · ${esc(p.colores.join(', '))} · ${esc(p.tallas.join(' '))}</p>
+          <p class="admin-meta">${esc(precio)} · ${esc(coloresDe(p).join(', '))} · ${esc(p.tallas.join(' '))}</p>
         </div>
         <div class="admin-item-acciones">
           <label class="admin-switch" title="Visible en la tienda">
@@ -178,7 +180,7 @@
     estado = {
       colores: [...(p?.colores || ['Negro'])],
       tallas: [...(p?.tallas || ['S', 'M', 'L', 'XL'])],
-      variantes: (p?.variantes || []).map((v) => ({ ...v })),
+      variantes: JSON.parse(JSON.stringify(p?.variantes || [])),
       imagenes: JSON.parse(JSON.stringify(p?.imagenes || {})),
       stock: p?.stock && typeof p.stock === 'object' ? { ...p.stock } : null
     };
@@ -260,7 +262,8 @@
     $('#pStockHerramientas').classList.toggle('hidden', !activo);
     if (!activo) { cont.innerHTML = '<p class="admin-hint">Sin control de inventario: el producto se vende sin límite (ideal para prendas bajo pedido).</p>'; return; }
     estado.stock = estado.stock || {};
-    const { colores, tallas } = estado;
+    const { tallas } = estado;
+    const colores = coloresEnUso();
     if (!colores.length || !tallas.length) { cont.innerHTML = '<p class="admin-hint">Agrega colores y tallas para cargar unidades.</p>'; return; }
     const v = (c, t) => parseInt(estado.stock[claveStock(c, t)], 10) || 0;
     cont.innerHTML = `
@@ -284,110 +287,247 @@
   $('#pStock').addEventListener('change', (e) => { if (e.target.dataset.c) { const pos = [e.target.dataset.c, e.target.dataset.t]; renderStock(); $(`#pStock input[data-c="${CSS.escape(pos[0])}"][data-t="${CSS.escape(pos[1])}"]`)?.focus(); } });
   $('#btnStockLlenar').addEventListener('click', () => {
     const n = Math.max(0, parseInt($('#pStockValor').value, 10) || 0);
-    estado.colores.forEach((c) => estado.tallas.forEach((t) => { estado.stock[claveStock(c, t)] = n; }));
+    coloresEnUso().forEach((c) => estado.tallas.forEach((t) => { estado.stock[claveStock(c, t)] = n; }));
     renderStock();
   });
   $('#btnStockVaciar').addEventListener('click', () => {
     if (!window.confirm('¿Poner todas las unidades en 0? (marca el producto como agotado)')) return;
-    estado.colores.forEach((c) => estado.tallas.forEach((t) => { estado.stock[claveStock(c, t)] = 0; }));
+    coloresEnUso().forEach((c) => estado.tallas.forEach((t) => { estado.stock[claveStock(c, t)] = 0; }));
     renderStock();
   });
 
-  // Colores
-  function renderColores() {
-    $('#pColores').innerHTML = estado.colores.map((c, i) => `
-      <span class="admin-tag">${esc(c)}${i === 0 ? ' <small>(principal)</small>' : ''}
-        <button type="button" data-i="${i}" aria-label="Quitar ${esc(c)}">✕</button></span>`).join('') || '<small class="admin-hint">Agrega al menos un color.</small>';
-  }
-  function agregarColor() {
-    const v = $('#pColorNuevo').value.trim().replace(/\s+/g, ' ');
-    if (!v) return;
-    const nombre = v.charAt(0).toUpperCase() + v.slice(1);
-    if (!estado.colores.some((c) => slug(c) === slug(nombre))) estado.colores.push(nombre);
-    $('#pColorNuevo').value = '';
-    renderColores(); renderImagenes(); renderStock();
-  }
-  $('#btnAgregarColor').addEventListener('click', agregarColor);
-  $('#pColorNuevo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); agregarColor(); } });
-  $('#pColores').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-i]');
-    if (!b) return;
-    const [quitado] = estado.colores.splice(+b.dataset.i, 1);
-    delete estado.imagenes[quitado];
-    renderColores(); renderImagenes(); renderStock();
-  });
+  // ---------- Colores, materiales y fotos ----------
+  // "ámbito": 'g' = colores/fotos generales del producto; un número = material (variante) con colores y fotos propios
+  const propios = (v) => Array.isArray(v?.colores);
+  const ambito = (a) => (a === 'g' ? estado : estado.variantes[+a]);
+  // Todos los colores en uso (generales + los de cada material): inventario y validaciones
+  const coloresEnUso = () => [...new Set([...estado.colores, ...estado.variantes.flatMap((v) => (propios(v) ? v.colores : []))])];
+  const normColor = (v) => { const s = v.trim().replace(/\s+/g, ' '); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
 
-  // Variantes
-  function renderVariantes() {
-    const conVar = estado.variantes.length > 0;
-    $('#pPrecio').disabled = conVar;
-    $('#pPrecio').placeholder = conVar ? 'Se usa el precio de cada variante' : 'Vacío = precio por confirmar';
-    $('#pVariantes').innerHTML = estado.variantes.map((v, i) => `
-      <div class="admin-variante" data-i="${i}">
-        <input type="text" data-campo="nombre" value="${esc(v.nombre)}" placeholder="Ej: Burda" aria-label="Nombre de la variante" />
-        <input type="text" data-campo="precio" inputmode="numeric" value="${v.precio != null ? Number(v.precio).toLocaleString('es-CO') : ''}" placeholder="Precio" aria-label="Precio de la variante" />
-        <button type="button" class="icon-btn" data-quitar="${i}" aria-label="Quitar variante">✕</button>
-      </div>`).join('');
+  function chipsColoresHtml(a) {
+    const { colores } = ambito(a);
+    if (!colores.length) return '<small class="admin-hint">Agrega al menos un color.</small>';
+    return colores.map((c, i) => `
+      <span class="admin-tag admin-tag--color" data-a="${a}" data-i="${i}">
+        <button type="button" class="tag-mover" data-accion="izq" ${i === 0 ? 'disabled' : ''} aria-label="Mover ${esc(c)} a la izquierda" title="Mover antes">◀</button>
+        <button type="button" class="tag-nombre" data-accion="renombrar" title="Toca para cambiar el nombre">${esc(c)}${i === 0 ? ' <small>(principal)</small>' : ''}</button>
+        <button type="button" class="tag-mover" data-accion="der" ${i === colores.length - 1 ? 'disabled' : ''} aria-label="Mover ${esc(c)} a la derecha" title="Mover después">▶</button>
+        <button type="button" data-accion="quitar" aria-label="Quitar ${esc(c)}" title="Quitar">✕</button>
+      </span>`).join('');
   }
-  $('#btnAgregarVariante').addEventListener('click', () => { estado.variantes.push({ nombre: '', precio: null }); renderVariantes(); $$('#pVariantes input[data-campo=nombre]').pop()?.focus(); });
-  $('#pVariantes').addEventListener('input', (e) => {
-    const row = e.target.closest('.admin-variante'); if (!row) return;
-    const v = estado.variantes[+row.dataset.i];
-    if (e.target.dataset.campo === 'nombre') v.nombre = e.target.value;
-    else { v.precio = soloNumero(e.target.value); e.target.value = v.precio == null ? '' : v.precio.toLocaleString('es-CO'); }
-  });
-  $('#pVariantes').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-quitar]'); if (!b) return;
-    estado.variantes.splice(+b.dataset.quitar, 1); renderVariantes();
-  });
-
-  // Imágenes
-  function renderImagenes() {
-    $('#pImagenes').innerHTML = estado.colores.map((c) => `
+  function imagenesHtml(a) {
+    const obj = ambito(a);
+    const pre = a === 'g' ? '' : `${obj.nombre || 'material'} · `;
+    return obj.colores.map((c) => `
       <div class="admin-img-color">
-        <p>${esc(c)}</p>
+        <p>${esc(pre + c)}</p>
         <div class="admin-img-slots">
           ${['frente', 'espalda'].map((vista) => {
-            const url = estado.imagenes[c]?.[vista];
+            const url = obj.imagenes?.[c]?.[vista];
             return `
-            <div class="admin-slot" data-color="${esc(c)}" data-vista="${vista}">
+            <div class="admin-slot" data-a="${a}" data-color="${esc(c)}" data-vista="${vista}">
               <div class="admin-slot-img">${url ? `<img src="${esc(url)}" alt="${esc(c)} ${vista}" />` : `<span>${vista === 'frente' ? 'Frente' : 'Espalda'}</span>`}</div>
               <label class="btn-secundario admin-subir">${url ? 'Cambiar' : 'Subir'}<input type="file" accept="image/*" hidden /></label>
               ${url ? '<button type="button" class="admin-quitar-foto">Quitar</button>' : ''}
             </div>`;
           }).join('')}
         </div>
+      </div>`).join('') || '<small class="admin-hint">Agrega colores para subir sus fotos.</small>';
+  }
+  function renderColores() { $('#pColores').innerHTML = chipsColoresHtml('g'); }
+  function renderImagenes() { $('#pImagenes').innerHTML = imagenesHtml('g'); }
+  // Vuelve a pintar el ámbito tocado (y el inventario, que usa todos los colores)
+  function repintar(a) {
+    if (a === 'g') { renderColores(); renderImagenes(); } else renderVariantes();
+    renderStock();
+  }
+
+  function agregarColorEn(a, texto) {
+    const nombre = normColor(texto);
+    if (!nombre) return false;
+    const obj = ambito(a);
+    if (obj.colores.some((c) => slug(c) === slug(nombre))) { toast(`«${nombre}» ya está en la lista.`); return false; }
+    obj.colores.push(nombre);
+    repintar(a);
+    return true;
+  }
+  function agregarColor() { if (agregarColorEn('g', $('#pColorNuevo').value)) $('#pColorNuevo').value = ''; }
+  $('#btnAgregarColor').addEventListener('click', agregarColor);
+  $('#pColorNuevo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); agregarColor(); } });
+
+  // Renombrar un color sin perder sus fotos ni sus unidades de inventario
+  function renombrarColor(a, i, texto) {
+    const obj = ambito(a);
+    const viejo = obj.colores[i];
+    const nuevo = normColor(texto);
+    if (!nuevo || nuevo === viejo) return true;
+    if (obj.colores.some((c, j) => j !== i && slug(c) === slug(nuevo))) { toast(`«${nuevo}» ya está en la lista.`); return false; }
+    obj.colores[i] = nuevo;
+    if (obj.imagenes?.[viejo]) { obj.imagenes[nuevo] = obj.imagenes[viejo]; delete obj.imagenes[viejo]; }
+    if (estado.stock) {
+      const sigueEnUso = coloresEnUso().includes(viejo);
+      Object.keys(estado.stock).forEach((k) => {
+        const [c, t] = k.split('|');
+        if (c !== viejo) return;
+        const nk = claveStock(nuevo, t);
+        if (!(nk in estado.stock)) estado.stock[nk] = estado.stock[k];
+        if (!sigueEnUso) delete estado.stock[k];
+      });
+    }
+    return true;
+  }
+  function editarNombre(tag) {
+    const a = tag.dataset.a, i = +tag.dataset.i;
+    const actual = ambito(a).colores[i];
+    const input = document.createElement('input');
+    input.type = 'text'; input.value = actual; input.className = 'tag-input'; input.maxLength = 40;
+    input.setAttribute('aria-label', `Nuevo nombre para ${actual}`);
+    tag.replaceChildren(input);
+    input.focus(); input.select();
+    let hecho = false;
+    const terminar = (guardar) => {
+      if (hecho) return; hecho = true;
+      if (guardar && !renombrarColor(a, i, input.value)) { hecho = false; input.focus(); return; }
+      repintar(a);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); terminar(true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); terminar(false); }
+    });
+    input.addEventListener('blur', () => terminar(true));
+  }
+  function accionColor(e) {
+    const b = e.target.closest('.admin-tag--color button[data-accion]');
+    if (!b) return false;
+    const tag = b.closest('.admin-tag--color');
+    const a = tag.dataset.a, i = +tag.dataset.i, obj = ambito(a);
+    const acc = b.dataset.accion;
+    if (acc === 'renombrar') { editarNombre(tag); return true; }
+    if (acc === 'izq' || acc === 'der') {
+      const j = acc === 'izq' ? i - 1 : i + 1;
+      if (j < 0 || j >= obj.colores.length) return true;
+      [obj.colores[i], obj.colores[j]] = [obj.colores[j], obj.colores[i]];
+      repintar(a);
+      tag.parentElement && $(`.admin-tag--color[data-a="${a}"][data-i="${j}"] [data-accion="${acc}"]:not([disabled])`)?.focus();
+      return true;
+    }
+    if (acc === 'quitar') {
+      const c = obj.colores[i];
+      if (obj.imagenes?.[c] && Object.keys(obj.imagenes[c]).length && !window.confirm(`«${c}» tiene fotos subidas. ¿Quitarlo de todas formas?`)) return true;
+      obj.colores.splice(i, 1);
+      if (obj.imagenes) delete obj.imagenes[c];
+      repintar(a);
+    }
+    return true;
+  }
+  $('#pColores').addEventListener('click', accionColor);
+
+  // Variantes de material (cada una con su precio y, si se quiere, sus propios colores y fotos)
+  function renderVariantes() {
+    const conVar = estado.variantes.length > 0;
+    $('#pPrecio').disabled = conVar;
+    $('#pPrecio').placeholder = conVar ? 'Se usa el precio de cada variante' : 'Vacío = precio por confirmar';
+    $('#pVariantes').innerHTML = estado.variantes.map((v, i) => `
+      <div class="admin-variante-bloque${propios(v) ? ' is-propia' : ''}" data-i="${i}">
+        <div class="admin-variante" data-i="${i}">
+          <input type="text" data-campo="nombre" value="${esc(v.nombre)}" placeholder="Ej: Burda" aria-label="Nombre de la variante" />
+          <input type="text" data-campo="precio" inputmode="numeric" value="${v.precio != null ? Number(v.precio).toLocaleString('es-CO') : ''}" placeholder="Precio" aria-label="Precio de la variante" />
+          <button type="button" class="icon-btn" data-quitar="${i}" aria-label="Quitar variante">✕</button>
+        </div>
+        <label class="check-row admin-check admin-variante-propia">
+          <input type="checkbox" data-propia="${i}" ${propios(v) ? 'checked' : ''} />
+          <span>Colores y fotos propios para este material <small class="admin-hint">(si se ve distinto o tiene otros colores)</small></span>
+        </label>
+        ${propios(v) ? `
+          <div class="admin-variante-extra">
+            <p class="admin-sub">Colores de ${esc(v.nombre || 'este material')}</p>
+            <div class="admin-tags" data-tags="${i}">${chipsColoresHtml(i)}</div>
+            <div class="admin-inline">
+              <input type="text" data-nuevo-color="${i}" placeholder="Ej: Verde militar" aria-label="Nuevo color para ${esc(v.nombre || 'este material')}" />
+              <button type="button" class="btn-secundario" data-agregar-color="${i}">Agregar</button>
+            </div>
+            <p class="admin-sub">Fotos de ${esc(v.nombre || 'este material')}</p>
+            <div class="admin-imagenes">${imagenesHtml(i)}</div>
+          </div>` : ''}
       </div>`).join('');
   }
-  $('#pImagenes').addEventListener('change', async (e) => {
+  $('#btnAgregarVariante').addEventListener('click', () => { estado.variantes.push({ nombre: '', precio: null }); renderVariantes(); $$('#pVariantes input[data-campo=nombre]').pop()?.focus(); });
+  $('#pVariantes').addEventListener('input', (e) => {
+    const row = e.target.closest('.admin-variante'); if (!row || !e.target.dataset.campo) return;
+    const v = estado.variantes[+row.dataset.i];
+    if (e.target.dataset.campo === 'nombre') v.nombre = e.target.value;
+    else { v.precio = soloNumero(e.target.value); e.target.value = v.precio == null ? '' : v.precio.toLocaleString('es-CO'); }
+  });
+  $('#pVariantes').addEventListener('change', (e) => {
+    if (e.target.dataset.propia != null) {
+      const v = estado.variantes[+e.target.dataset.propia];
+      if (e.target.checked) {
+        // Arranca con los colores generales (luego se quitan/agregan los que apliquen)
+        v.colores = [...estado.colores];
+        v.imagenes = v.imagenes || {};
+      } else {
+        const fotos = Object.values(v.imagenes || {}).some((x) => Object.keys(x).length);
+        if (fotos && !window.confirm(`Se quitarán los colores y fotos propios de «${v.nombre || 'este material'}». ¿Continuar?`)) { e.target.checked = true; return; }
+        delete v.colores; delete v.imagenes;
+      }
+      renderVariantes(); renderStock();
+      return;
+    }
+    if (e.target.type === 'file') subirFoto(e);
+  });
+  $('#pVariantes').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.dataset.nuevoColor != null) {
+      e.preventDefault();
+      const i = e.target.dataset.nuevoColor;
+      if (agregarColorEn(i, e.target.value)) $(`#pVariantes [data-nuevo-color="${i}"]`)?.focus();
+    }
+  });
+  $('#pVariantes').addEventListener('click', (e) => {
+    if (accionColor(e)) return;
+    const add = e.target.closest('[data-agregar-color]');
+    if (add) { const i = add.dataset.agregarColor; if (agregarColorEn(i, $(`#pVariantes [data-nuevo-color="${i}"]`).value)) $(`#pVariantes [data-nuevo-color="${i}"]`)?.focus(); return; }
+    if (e.target.closest('.admin-quitar-foto')) { quitarFoto(e); return; }
+    const b = e.target.closest('[data-quitar]'); if (!b) return;
+    const v = estado.variantes[+b.dataset.quitar];
+    if (propios(v) && Object.values(v.imagenes || {}).some((x) => Object.keys(x).length) && !window.confirm(`«${v.nombre || 'Esta variante'}» tiene fotos propias. ¿Quitarla?`)) return;
+    estado.variantes.splice(+b.dataset.quitar, 1); renderVariantes(); renderStock(); actualizarVistaOferta();
+  });
+
+  // Fotos (generales o de un material)
+  async function subirFoto(e) {
     if (e.target.type !== 'file' || !e.target.files[0]) return;
     const slot = e.target.closest('.admin-slot');
-    const { color, vista } = slot.dataset;
+    const { a, color, vista } = slot.dataset;
     if (!idActual()) { errorEn('#editorError', 'Escribe primero el nombre del producto.'); return; }
+    const obj = ambito(a);
     slot.classList.add('subiendo');
     slot.querySelector('.admin-slot-img').innerHTML = '<span>Subiendo…</span>';
     try {
       const blob = await comprimir(e.target.files[0]);
-      const ruta = `${idActual()}/${slug(color)}-${vista}-${Date.now()}.webp`;
+      const pre = a === 'g' ? '' : `${slug(obj.nombre || 'material-' + a)}-`;
+      const ruta = `${idActual()}/${pre}${slug(color)}-${vista}-${Date.now()}.webp`;
       const { error } = await sb.storage.from(BUCKET).upload(ruta, blob, { contentType: 'image/webp', cacheControl: '31536000' });
       if (error) throw error;
       const { data } = sb.storage.from(BUCKET).getPublicUrl(ruta);
-      estado.imagenes[color] = { ...(estado.imagenes[color] || {}), [vista]: data.publicUrl };
+      obj.imagenes = obj.imagenes || {};
+      obj.imagenes[color] = { ...(obj.imagenes[color] || {}), [vista]: data.publicUrl };
       toast('Foto subida. Recuerda pulsar Guardar.');
     } catch (err) {
       errorEn('#editorError', 'No se pudo subir la foto: ' + traducir(err));
     }
-    renderImagenes();
-  });
-  $('#pImagenes').addEventListener('click', (e) => {
-    if (!e.target.closest('.admin-quitar-foto')) return;
-    const { color, vista } = e.target.closest('.admin-slot').dataset;
-    if (estado.imagenes[color]) {
-      delete estado.imagenes[color][vista];
-      if (!Object.keys(estado.imagenes[color]).length) delete estado.imagenes[color];
+    if (a === 'g') renderImagenes(); else renderVariantes();
+  }
+  function quitarFoto(e) {
+    const { a, color, vista } = e.target.closest('.admin-slot').dataset;
+    const obj = ambito(a);
+    if (obj.imagenes?.[color]) {
+      delete obj.imagenes[color][vista];
+      if (!Object.keys(obj.imagenes[color]).length) delete obj.imagenes[color];
     }
-    renderImagenes();
-  });
+    if (a === 'g') renderImagenes(); else renderVariantes();
+  }
+  $('#pImagenes').addEventListener('change', subirFoto);
+  $('#pImagenes').addEventListener('click', (e) => { if (e.target.closest('.admin-quitar-foto')) quitarFoto(e); });
 
   // Reduce la foto a máx. 1200 px y la convierte a WebP
   function comprimir(file) {
@@ -417,10 +557,13 @@
       !$('#pColeccion').value.trim() ? 'Escribe la colección.' :
       !estado.colores.length ? 'Agrega al menos un color.' :
       !estado.tallas.length ? 'Marca al menos una talla.' :
-      variantes.some((v) => !v.nombre.trim() || v.precio == null) ? 'Cada variante necesita nombre y precio.' : null;
+      variantes.some((v) => !v.nombre.trim() || v.precio == null) ? 'Cada variante necesita nombre y precio.' :
+      new Set(variantes.map((v) => v.nombre.trim().toLowerCase())).size < variantes.length ? 'Dos variantes tienen el mismo nombre.' :
+      variantes.some((v) => propios(v) && !v.colores.length) ? 'Cada material con colores propios necesita al menos un color.' : null;
     if (fallo) { errorEn('#editorError', fallo); return; }
 
-    const imagenes = Object.fromEntries(Object.entries(estado.imagenes).filter(([c, v]) => estado.colores.includes(c) && Object.keys(v).length));
+    const limpiarFotos = (imgs, colores) => Object.fromEntries(Object.entries(imgs || {}).filter(([c, v]) => colores.includes(c) && Object.keys(v).length));
+    const imagenes = limpiarFotos(estado.imagenes, estado.colores);
     const fila = {
       nombre: $('#pNombre').value.trim(),
       coleccion: $('#pColeccion').value.trim().toUpperCase(),
@@ -429,7 +572,9 @@
       tallas: estado.tallas,
       colores: estado.colores,
       precio: variantes.length ? Math.min(...variantes.map((v) => v.precio)) : soloNumero($('#pPrecio').value),
-      variantes: variantes.length ? variantes.map((v) => ({ nombre: v.nombre.trim(), precio: v.precio })) : null,
+      variantes: variantes.length ? variantes.map((v) => (propios(v)
+        ? { nombre: v.nombre.trim(), precio: v.precio, colores: v.colores, imagenes: limpiarFotos(v.imagenes, v.colores) }
+        : { nombre: v.nombre.trim(), precio: v.precio })) : null,
       imagenes: Object.keys(imagenes).length ? imagenes : null,
       orden: parseInt($('#pOrden').value, 10) || 0,
       activo: $('#pActivo').checked,
@@ -447,7 +592,7 @@
         preventa_entrega: $('#pPreventa').checked ? ($('#pPreventaEntrega').value.trim() || null) : null
       } : {}),
       stock: $('#pControlStock').checked
-        ? Object.fromEntries(estado.colores.flatMap((c) => estado.tallas.map((t) => [claveStock(c, t), Math.max(0, parseInt(estado.stock?.[claveStock(c, t)], 10) || 0)])))
+        ? Object.fromEntries(coloresEnUso().flatMap((c) => estado.tallas.map((t) => [claveStock(c, t), Math.max(0, parseInt(estado.stock?.[claveStock(c, t)], 10) || 0)])))
         : null
     };
 
@@ -498,7 +643,7 @@
       .sort((a, b) => orden[estadoStock(a)] - orden[estadoStock(b)] || a.orden - b.orden);
     cont.innerHTML = lista.length ? lista.map((p) => {
       const e = estadoStock(p);
-      const faltan = e === 'sin-control' ? [] : p.colores.flatMap((c) => p.tallas.filter((t) => (parseInt(p.stock[`${c}|${t}`], 10) || 0) <= 3).map((t) => `${c} ${t}: ${parseInt(p.stock[`${c}|${t}`], 10) || 0}`));
+      const faltan = e === 'sin-control' ? [] : coloresDe(p).flatMap((c) => p.tallas.filter((t) => (parseInt(p.stock[`${c}|${t}`], 10) || 0) <= 3).map((t) => `${c} ${t}: ${parseInt(p.stock[`${c}|${t}`], 10) || 0}`));
       const foto = primeraFoto(p);
       return `
       <article class="admin-item inv-item inv-${e}${p.activo ? '' : ' is-oculto'}" data-id="${esc(p.id)}">

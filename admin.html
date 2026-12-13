@@ -370,6 +370,7 @@
 
         <fieldset class="admin-fieldset">
           <legend>Colores</legend>
+          <p class="admin-hint">Toca el nombre de un color para cambiarlo (las fotos y unidades se conservan). Usa ◀ ▶ para cambiar el orden: el primero es el principal y es el que se muestra en la tienda.</p>
           <div id="pColores" class="admin-tags"></div>
           <div class="admin-inline">
             <input id="pColorNuevo" type="text" placeholder="Ej: Verde militar" aria-label="Nuevo color" />
@@ -389,18 +390,19 @@
             <button id="btnStockVaciar" class="btn-secundario" type="button">Todo en 0</button>
           </div>
           <div id="pStock"></div>
-          <small class="admin-hint">Los pedidos llegan por WhatsApp, así que las unidades no se descuentan solas: actualízalas cuando confirmes cada venta. Las celdas en 0 se ven tachadas en la tienda; con 3 o menos aparece "¡Últimas unidades!".</small>
+          <small class="admin-hint">Las unidades no se descuentan solas al vender: actualízalas cuando despaches cada pedido. Los colores propios de cada material también aparecen aquí. Las celdas en 0 se ven tachadas en la tienda; con 3 o menos aparece "¡Últimas unidades!".</small>
         </fieldset>
 
         <fieldset class="admin-fieldset">
           <legend>Variantes de material <small>(opcional: cada una con su precio)</small></legend>
+          <p class="admin-hint">Si un material se ve distinto o tiene otros colores, marca «Colores y fotos propios» y sube sus mockups. Si no, usa los colores y fotos generales.</p>
           <div id="pVariantes"></div>
           <button id="btnAgregarVariante" class="btn-secundario" type="button">+ Agregar variante</button>
         </fieldset>
 
         <fieldset class="admin-fieldset">
           <legend>Fotos por color</legend>
-          <p class="admin-hint">Se comprimen automáticamente antes de subir. Si un color no tiene foto, la tienda muestra la del primer color.</p>
+          <p class="admin-hint">Se comprimen automáticamente antes de subir. Si un color no tiene foto, la tienda muestra la del primer color. Estas fotos se usan para los materiales que no tienen fotos propias.</p>
           <div id="pImagenes" class="admin-imagenes"></div>
         </fieldset>
 

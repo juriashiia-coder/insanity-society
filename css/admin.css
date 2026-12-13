@@ -397,3 +397,18 @@ select.ped-estado { background: #0f0f0f; border: 1px solid #2f2f2f; color: #fff;
 /* Etiqueta NUEVO */
 .admin-badge--nuevo { background: rgba(255,255,255,.1); color: #fff; border-color: #777; }
 #pNuevoCampos { max-width: 320px; margin: -.2rem 0 .8rem; }
+
+/* Colores editables: renombrar (toca el nombre) y reordenar (◀ ▶) */
+.admin-tag--color { padding: .2rem .3rem; gap: .1rem; }
+.admin-tag--color .tag-nombre { color: inherit; font: inherit; padding: .15rem .35rem; border-radius: 6px; cursor: text; }
+.admin-tag--color .tag-nombre:hover, .admin-tag--color .tag-nombre:focus-visible { background: #2f2f2f; color: #fff; }
+.admin-tag--color .tag-mover { font-size: .7rem; padding: .2rem .3rem; }
+.admin-tag--color .tag-mover[disabled] { opacity: .2; cursor: default; }
+.admin-tag--color .tag-input { width: 9rem; max-width: 50vw; background: #111; border: 1px solid var(--accent, #c1121f); color: #fff; border-radius: 6px; padding: .2rem .4rem; font: inherit; }
+/* Materiales con colores y fotos propios */
+.admin-variante-bloque { border: 1px solid #2c2c2c; border-radius: 10px; padding: .6rem; margin-bottom: .6rem; }
+.admin-variante-bloque .admin-variante { margin-bottom: .35rem; }
+.admin-variante-bloque.is-propia { border-color: #4a4a4a; background: #1a1a1a; }
+.admin-variante-propia { font-size: .85rem; }
+.admin-variante-extra { margin-top: .6rem; padding-top: .6rem; border-top: 1px dashed #333; display: grid; gap: .5rem; }
+.admin-sub { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #bbb; margin: .2rem 0 0; }
