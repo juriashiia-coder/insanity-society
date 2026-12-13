@@ -97,6 +97,84 @@
 
   // Colores de un producto incluyendo los de materiales con colores propios
   const coloresDe = (p) => [...new Set([...(p.colores || []), ...(p.variantes || []).flatMap((v) => (Array.isArray(v.colores) ? v.colores : []))])];
+  // ---------- Descargar Excel con todos los productos ----------
+  // La librería (SheetJS) se carga solo al pulsar el botón, para no hacer más lento el panel
+  let cargaXlsx = null;
+  const cargarXlsx = () => cargaXlsx || (cargaXlsx = new Promise((ok, mal) => {
+    if (window.XLSX) return ok(window.XLSX);
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    sc.onload = () => (window.XLSX ? ok(window.XLSX) : mal(new Error('No cargó la librería de Excel')));
+    sc.onerror = () => { cargaXlsx = null; mal(new Error('No se pudo descargar la librería de Excel. Revisa tu conexión.')); };
+    document.head.appendChild(sc);
+  }));
+  const nombreCategoria = (c) => $(`#pCategoria option[value="${CSS.escape(c || '')}"]`)?.textContent || c || '';
+  const fechaTxt = (f) => (f ? new Date(f).toLocaleDateString('es-CO') : '');
+  const siNo = (b) => (b ? 'Sí' : 'No');
+  function filasExcel() {
+    const hoy = new Date();
+    const productosFilas = [], inventario = [];
+    const lista = [...productos].sort((a, b) => (a.orden || 0) - (b.orden || 0) || String(a.nombre).localeCompare(b.nombre));
+    lista.forEach((p) => {
+      const pct = Number(p.oferta_pct) || 0;
+      const ofertaVigente = pct > 0 && (!p.oferta_hasta || new Date(p.oferta_hasta) > hoy) ? pct : 0;
+      const materiales = p.variantes?.length ? p.variantes : [null];
+      materiales.forEach((v) => {
+        const precio = v ? v.precio : p.precio;
+        const colores = v && Array.isArray(v.colores) && v.colores.length ? v.colores : (p.colores || []);
+        productosFilas.push({
+          'Producto': p.nombre,
+          'Colección': p.coleccion || '',
+          'Categoría': nombreCategoria(p.categoria),
+          'Material': v ? v.nombre : (p.material || ''),
+          'Precio': precio ?? 'Por confirmar',
+          'Oferta %': ofertaVigente || '',
+          'Precio con oferta': ofertaVigente && precio != null ? Math.round(precio * (1 - ofertaVigente / 100) / 100) * 100 : '',
+          'Oferta hasta': ofertaVigente ? fechaTxt(p.oferta_hasta) : '',
+          'Colores': colores.join(', '),
+          'N.º colores': colores.length,
+          'Tallas': (p.tallas || []).join(', '),
+          'Unidades': p.stock ? colores.reduce((s, c) => s + (p.tallas || []).reduce((x, t) => x + (parseInt(p.stock[`${c}|${t}`], 10) || 0), 0), 0) : 'Sin control',
+          'Visible': siNo(p.activo),
+          'Destacado': siNo(p.destacado),
+          'Preventa': siNo(p.preventa),
+          'Orden': p.orden ?? '',
+          'ID': p.id
+        });
+      });
+      if (p.stock) coloresDe(p).forEach((c) => (p.tallas || []).forEach((t) => {
+        inventario.push({ 'Producto': p.nombre, 'Colección': p.coleccion || '', 'Color': c, 'Talla': t, 'Unidades': parseInt(p.stock[`${c}|${t}`], 10) || 0 });
+      }));
+    });
+    return { productosFilas, inventario };
+  }
+  function hoja(XLSX, filas, anchoMax = 60) {
+    const ws = XLSX.utils.json_to_sheet(filas);
+    const cols = Object.keys(filas[0] || {});
+    ws['!cols'] = cols.map((k) => ({ wch: Math.min(anchoMax, Math.max(k.length, ...filas.map((f) => String(f[k] ?? '').length)) + 2) }));
+    if (filas.length) ws['!autofilter'] = { ref: ws['!ref'] };
+    // Precios con formato de pesos ($90.000)
+    cols.forEach((k, ci) => { if (!k.startsWith('Precio')) return; filas.forEach((_, ri) => { const c = ws[XLSX.utils.encode_cell({ r: ri + 1, c: ci })]; if (c && c.t === 'n') c.z = '"$"#,##0'; }); });
+    return ws;
+  }
+  $('#btnExcel')?.addEventListener('click', async () => {
+    const btn = $('#btnExcel');
+    if (!productos.length) { toast('Todavía no hay productos cargados.'); return; }
+    btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Preparando…';
+    try {
+      const XLSX = await cargarXlsx();
+      const { productosFilas, inventario } = filasExcel();
+      const libro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(libro, hoja(XLSX, productosFilas), 'Productos');
+      if (inventario.length) XLSX.utils.book_append_sheet(libro, hoja(XLSX, inventario), 'Inventario');
+      const d = new Date(), dos = (n) => String(n).padStart(2, '0');
+      XLSX.writeFile(libro, `Productos Insanity Society ${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}.xlsx`);
+      toast(`Excel descargado: ${productos.length} producto${productos.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      errorEn('#panelError', 'No se pudo crear el Excel: ' + traducir(err));
+    } finally { btn.disabled = false; btn.textContent = txt; }
+  });
+
   // Estado del inventario de un producto
   function estadoStock(p) {
     if (!p.stock || typeof p.stock !== 'object') return 'sin-control';
