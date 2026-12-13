@@ -184,6 +184,10 @@
       imagenes: JSON.parse(JSON.stringify(p?.imagenes || {})),
       stock: p?.stock && typeof p.stock === 'object' ? { ...p.stock } : null
     };
+    if (todosPropios() && estado.colores.length) {
+      const suma = [...new Set(estado.variantes.flatMap((v) => v.colores))];
+      if (estado.colores.length === suma.length && estado.colores.every((c, i) => c === suma[i]) && !Object.keys(estado.imagenes).length) estado.colores = [];
+    }
     $('#editorTitulo').textContent = p ? 'Editar producto' : 'Nuevo producto';
     $('#pNombre').value = p?.nombre || '';
     $('#pColeccion').value = p?.coleccion || '';
@@ -302,6 +306,8 @@
   const ambito = (a) => (a === 'g' ? estado : estado.variantes[+a]);
   // Todos los colores en uso (generales + los de cada material): inventario y validaciones
   const coloresEnUso = () => [...new Set([...estado.colores, ...estado.variantes.flatMap((v) => (propios(v) ? v.colores : []))])];
+  // Si todos los materiales tienen colores propios, los generales no hacen falta
+  const todosPropios = () => estado.variantes.length > 0 && estado.variantes.every(propios);
   const normColor = (v) => { const s = v.trim().replace(/\s+/g, ' '); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
 
   function chipsColoresHtml(a) {
@@ -334,8 +340,9 @@
         </div>
       </div>`).join('') || '<small class="admin-hint">Agrega colores para subir sus fotos.</small>';
   }
-  function renderColores() { $('#pColores').innerHTML = chipsColoresHtml('g'); }
-  function renderImagenes() { $('#pImagenes').innerHTML = imagenesHtml('g'); }
+  const AVISO_PROPIOS = '<small class="admin-hint">Todos los materiales tienen sus propios colores y fotos (abajo, en Variantes de material), así que aquí no hace falta ninguno.</small>';
+  function renderColores() { $('#pColores').innerHTML = !estado.colores.length && todosPropios() ? AVISO_PROPIOS : chipsColoresHtml('g'); }
+  function renderImagenes() { $('#pImagenes').innerHTML = !estado.colores.length && todosPropios() ? AVISO_PROPIOS : imagenesHtml('g'); }
   // Vuelve a pintar el ámbito tocado (y el inventario, que usa todos los colores)
   function repintar(a) {
     if (a === 'g') { renderColores(); renderImagenes(); } else renderVariantes();
@@ -466,11 +473,17 @@
         v.colores = [...estado.colores];
         v.imagenes = v.imagenes || {};
       } else {
-        const fotos = Object.values(v.imagenes || {}).some((x) => Object.keys(x).length);
-        if (fotos && !window.confirm(`Se quitarán los colores y fotos propios de «${v.nombre || 'este material'}». ¿Continuar?`)) { e.target.checked = true; return; }
+        if (!estado.colores.length) {
+          // Sin colores generales: los de este material pasan a ser los generales (con sus fotos)
+          estado.colores = [...v.colores];
+          estado.imagenes = { ...JSON.parse(JSON.stringify(v.imagenes || {})), ...estado.imagenes };
+        } else {
+          const fotos = Object.values(v.imagenes || {}).some((x) => Object.keys(x).length);
+          if (fotos && !window.confirm(`Se quitarán los colores y fotos propios de «${v.nombre || 'este material'}». ¿Continuar?`)) { e.target.checked = true; return; }
+        }
         delete v.colores; delete v.imagenes;
       }
-      renderVariantes(); renderStock();
+      renderVariantes(); renderColores(); renderImagenes(); renderStock();
       return;
     }
     if (e.target.type === 'file') subirFoto(e);
@@ -490,7 +503,7 @@
     const b = e.target.closest('[data-quitar]'); if (!b) return;
     const v = estado.variantes[+b.dataset.quitar];
     if (propios(v) && Object.values(v.imagenes || {}).some((x) => Object.keys(x).length) && !window.confirm(`«${v.nombre || 'Esta variante'}» tiene fotos propias. ¿Quitarla?`)) return;
-    estado.variantes.splice(+b.dataset.quitar, 1); renderVariantes(); renderStock(); actualizarVistaOferta();
+    estado.variantes.splice(+b.dataset.quitar, 1); renderVariantes(); renderColores(); renderImagenes(); renderStock(); actualizarVistaOferta();
   });
 
   // Fotos (generales o de un material)
@@ -555,7 +568,8 @@
     const fallo =
       !$('#pNombre').value.trim() ? 'Escribe el nombre.' :
       !$('#pColeccion').value.trim() ? 'Escribe la colección.' :
-      !estado.colores.length ? 'Agrega al menos un color.' :
+      !estado.colores.length && !variantes.length ? 'Agrega al menos un color.' :
+      !estado.colores.length && !variantes.every(propios) ? 'Agrega al menos un color general, o marca «Colores y fotos propios» en todos los materiales.' :
       !estado.tallas.length ? 'Marca al menos una talla.' :
       variantes.some((v) => !v.nombre.trim() || v.precio == null) ? 'Cada variante necesita nombre y precio.' :
       new Set(variantes.map((v) => v.nombre.trim().toLowerCase())).size < variantes.length ? 'Dos variantes tienen el mismo nombre.' :
@@ -570,7 +584,8 @@
       categoria: $('#pCategoria').value,
       material: $('#pMaterial').value.trim() || null,
       tallas: estado.tallas,
-      colores: estado.colores,
+      // Si los generales están vacíos (todos los materiales tienen los suyos) se guardan todos los colores en uso
+      colores: estado.colores.length ? estado.colores : coloresEnUso(),
       precio: variantes.length ? Math.min(...variantes.map((v) => v.precio)) : soloNumero($('#pPrecio').value),
       variantes: variantes.length ? variantes.map((v) => (propios(v)
         ? { nombre: v.nombre.trim(), precio: v.precio, colores: v.colores, imagenes: limpiarFotos(v.imagenes, v.colores) }
