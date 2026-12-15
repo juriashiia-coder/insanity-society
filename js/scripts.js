@@ -544,6 +544,12 @@
           ${sinUnidades ? '<span class="badge-agotado">Agotado</span>' : ''}
           <span class="foto-ref ${imgs?.referencia ? '' : 'hidden'}">Foto de referencia</span>
           ${vista}
+          ${imgs ? `<div class="descarga-admin" data-solo-admin${sesion && esAdmin ? '' : ' hidden'}>
+            <button type="button" class="btn-descargar-foto" aria-haspopup="true" aria-expanded="false" title="Descargar foto (solo administradores)" aria-label="Descargar foto">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+            </button>
+            <div class="menu-descarga" role="menu" hidden></div>
+          </div>` : ''}
         </div>
         <div class="producto-info">
           <p class="producto-col">${esc(p.coleccion)}</p>
@@ -969,11 +975,79 @@
     }
   }, true));
 
+  // ---------- Descargar fotos del producto (solo administradores) ----------
+  // Descarga la foto del color y material elegidos: frente, espalda o ambas
+  function fotosElegidas(card, p) {
+    const varNombre = varElegida(card, p);
+    const color = colorElegido(card, p);
+    const imgs = imagenesDe(p, color, varNombre) || {};
+    return { varNombre, color, imgs, colorFoto: imgs.referencia ? imgs.colorRef : color };
+  }
+  function cerrarMenusDescarga(excepto) {
+    $$('.menu-descarga:not([hidden])').forEach((m) => {
+      if (m === excepto) return;
+      m.hidden = true;
+      m.parentElement.querySelector('.btn-descargar-foto')?.setAttribute('aria-expanded', 'false');
+    });
+  }
+  function abrirMenuDescarga(card, p, btn) {
+    const menu = btn.nextElementSibling;
+    if (!menu.hidden) { cerrarMenusDescarga(); return; }
+    cerrarMenusDescarga(menu);
+    const { varNombre, color, imgs, colorFoto } = fotosElegidas(card, p);
+    const opciones = [
+      imgs.frente && ['frente', 'Frente'],
+      imgs.espalda && ['espalda', 'Espalda'],
+      imgs.frente && imgs.espalda && ['ambas', 'Ambas'],
+    ].filter(Boolean);
+    menu.innerHTML = `
+      <p class="menu-descarga-titulo">${esc(color)}${varNombre ? ` · ${esc(varNombre)}` : ''}</p>
+      ${imgs.referencia ? `<p class="menu-descarga-nota">Este color no tiene foto propia: se descarga la de ${esc(colorFoto)}.</p>` : ''}
+      ${opciones.map(([v, t]) => `<button type="button" role="menuitem" data-descargar="${v}">⬇ ${t}</button>`).join('') || '<p class="menu-descarga-nota">No hay fotos para descargar.</p>'}`;
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    menu.querySelector('button')?.focus();
+  }
+  const nombreArchivo = (s) => String(s).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
+  async function bajarArchivo(url, nombre) {
+    const ext = (url.split('?')[0].match(/\.(webp|jpe?g|png|avif|gif)$/i) || [, 'webp'])[1].toLowerCase();
+    const r = await fetch(url, { mode: 'cors' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const href = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement('a'), { href, download: `${nombreArchivo(nombre)}.${ext}` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 4000);
+  }
+  async function descargarFotos(card, p, cual, boton) {
+    const { varNombre, imgs, colorFoto } = fotosElegidas(card, p);
+    const vistas = cual === 'ambas' ? ['frente', 'espalda'] : [cual];
+    const menu = boton.closest('.menu-descarga');
+    $$('button', menu).forEach((b) => { b.disabled = true; });
+    boton.textContent = 'Descargando…';
+    let fallos = 0;
+    for (const v of vistas) {
+      if (!imgs[v]) continue;
+      const nombre = [p.nombre, varNombre, colorFoto, v].filter(Boolean).join(' - ');
+      try { await bajarArchivo(imgs[v], nombre); } catch { fallos++; }
+      if (vistas.length > 1) await new Promise((r) => setTimeout(r, 400));
+    }
+    cerrarMenusDescarga();
+    toast(fallos ? 'No se pudo descargar la foto. Intenta de nuevo.' : (vistas.length > 1 ? 'Fotos descargadas.' : 'Foto descargada.'));
+  }
+  document.addEventListener('click', (e) => { if (!e.target.closest('.descarga-admin')) cerrarMenusDescarga(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.menu-descarga:not([hidden])')) { e.stopPropagation(); cerrarMenusDescarga(); } }, true);
+
   // Interacciones de tarjeta (delegadas)
   contenedoresTarjetas.forEach((cont) => cont.addEventListener('click', (e) => {
     const card = e.target.closest('.producto');
     if (!card) return;
     const p = productosPorId.get(card.dataset.id);
+
+    // Descarga de fotos (solo administradores)
+    const bd = e.target.closest('.btn-descargar-foto');
+    if (bd) { abrirMenuDescarga(card, p, bd); return; }
+    const od = e.target.closest('.menu-descarga [data-descargar]');
+    if (od) { descargarFotos(card, p, od.dataset.descargar, od); return; }
 
     const vb = e.target.closest('.view-btn');
     if (vb) {

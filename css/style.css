@@ -1130,3 +1130,16 @@ html.sin-intro #intro { display: none !important; }
 
 /* Botón Frente/Espalda oculto cuando la foto elegida no tiene espalda */
 .view-toggle[hidden] { display: none !important; }
+
+/* Descargar fotos del producto (solo administradores) */
+.descarga-admin { position: absolute; bottom: .6rem; right: .6rem; z-index: 3; }
+.descarga-admin[hidden] { display: none !important; }
+.btn-descargar-foto { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(10,10,10,.72); color: #fff; border: 1px solid rgba(255,255,255,.18); cursor: pointer; transition: background .2s, transform .2s; }
+.btn-descargar-foto:hover, .btn-descargar-foto[aria-expanded="true"] { background: var(--accent-fill, #3a060a); border-color: var(--accent, #8a252b); transform: translateY(-1px); }
+.menu-descarga { position: absolute; bottom: calc(100% + .4rem); right: 0; min-width: 190px; background: #141414; border: 1px solid #333; border-radius: 12px; padding: .4rem; box-shadow: 0 12px 30px rgba(0,0,0,.5); display: grid; gap: .2rem; }
+.menu-descarga[hidden] { display: none; }
+.menu-descarga-titulo { margin: .2rem .5rem .3rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #999; }
+.menu-descarga-nota { margin: 0 .5rem .3rem; font-size: .75rem; color: #bbb; line-height: 1.3; }
+.menu-descarga button { text-align: left; background: none; border: 0; color: #eee; font: inherit; font-size: .9rem; padding: .5rem .6rem; border-radius: 8px; cursor: pointer; }
+.menu-descarga button:hover, .menu-descarga button:focus-visible { background: #2a2a2a; outline: none; }
+.menu-descarga button[disabled] { opacity: .6; cursor: progress; }
