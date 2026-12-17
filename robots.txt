@@ -1,0 +1,10 @@
+# Insanity Society — instrucciones para buscadores (Google, Bing…)
+User-agent: *
+Allow: /
+
+# Panel de administración y páginas personales de cada cliente: no aparecen en buscadores
+Disallow: /admin
+Disallow: /favoritos
+Disallow: /mis-pedidos
+
+Sitemap: https://insanitysociety.com/sitemap.xml

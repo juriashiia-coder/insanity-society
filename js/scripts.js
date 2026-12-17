@@ -91,6 +91,19 @@
     if (scroll) window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     const titulos = { home: 'Insanity Society — Ropa de entrenamiento con carácter', colecciones: 'Colecciones', sociedad: 'La Sociedad', tienda: 'Tienda', blog: 'Comunidad', favoritos: 'Favoritos', mispedidos: 'Mis pedidos', preventa: 'Preventa' };
     document.title = id === 'home' ? titulos.home : `${titulos[id]} | Insanity Society`;
+    seoSeccion(id);
+  }
+  // ---------- SEO: dirección oficial (canónica) de cada sección ----------
+  // Así Google sabe que /tienda, /colecciones… son páginas distintas y que el dominio oficial es insanitysociety.com.
+  // Favoritos y Mis pedidos son personales: no se indexan.
+  const DOMINIO = 'https://insanitysociety.com';
+  function seoSeccion(id) {
+    const url = DOMINIO + (id === 'home' ? '/' : '/' + (RUTAS[id] || ''));
+    const canon = document.querySelector('link[rel="canonical"]'); if (canon) canon.href = url;
+    const ogUrl = document.querySelector('meta[property="og:url"]'); if (ogUrl) ogUrl.content = url;
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.appendChild(robots); }
+    robots.content = id === 'favoritos' || id === 'mispedidos' ? 'noindex, follow' : 'index, follow';
   }
   // ---------- Direcciones limpias: /tienda, /colecciones, /mis-pedidos… ----------
   // (antes eran #tienda, #colecciones…: esos enlaces viejos siguen funcionando y se
@@ -631,6 +644,36 @@
   function renderCatalogo() {
     if (!catalogo) return;
     catalogo.innerHTML = `<div class="productos">${PRODUCTOS.map(tarjetaMini).join('')}</div>`;
+    datosEstructurados();
+  }
+  // ---------- SEO: datos estructurados de producto (precio, foto, disponibilidad) ----------
+  // Google los lee para mostrar la prenda con su precio en los resultados de búsqueda.
+  function datosEstructurados() {
+    try {
+      const absoluta = (u) => (u ? new URL(u, DOMINIO + '/').href : undefined);
+      const productos = PRODUCTOS.filter((p) => p.precio != null || p.variantes?.some((v) => v.precio != null)).map((p) => {
+        const fotos = [...new Set(todosLosColores(p).map((c) => imagenesDe(p, c)).filter((i) => i && !i.referencia).flatMap((i) => [i.frente, i.espalda]).filter(Boolean))].slice(0, 6).map(absoluta);
+        const precios = (p.variantes?.length ? p.variantes.map((v) => precioDe(p, v.nombre)) : [precioDe(p)]).filter((x) => x != null);
+        const disponibilidad = agotado(p) ? 'https://schema.org/OutOfStock' : p.preventa ? 'https://schema.org/PreOrder' : 'https://schema.org/InStock';
+        const url = `${DOMINIO}/tienda`;
+        const oferta = precios.length > 1 && Math.min(...precios) !== Math.max(...precios)
+          ? { '@type': 'AggregateOffer', priceCurrency: 'COP', lowPrice: Math.min(...precios), highPrice: Math.max(...precios), offerCount: precios.length, availability: disponibilidad, url }
+          : { '@type': 'Offer', priceCurrency: 'COP', price: precios[0], availability: disponibilidad, url, itemCondition: 'https://schema.org/NewCondition' };
+        return {
+          '@type': 'Product', name: p.nombre, sku: p.id,
+          brand: { '@type': 'Brand', name: 'Insanity Society' },
+          ...(fotos.length ? { image: fotos } : {}),
+          description: [p.coleccion && `Colección ${p.coleccion}.`, p.material && `${String(p.material).replace(/\.$/, '')}.`, todosLosColores(p).length ? `Colores: ${todosLosColores(p).join(', ')}.` : '', p.tallas?.length ? `Tallas: ${p.tallas.join(', ')}.` : ''].filter(Boolean).join(' '),
+          ...(p.coleccion ? { category: p.coleccion } : {}),
+          offers: oferta,
+        };
+      });
+      let tag = document.getElementById('ld-productos');
+      if (!productos.length) { tag?.remove(); return; }
+      if (!tag) { tag = document.createElement('script'); tag.type = 'application/ld+json'; tag.id = 'ld-productos'; document.head.appendChild(tag); }
+      tag.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Tienda Insanity Society',
+        itemListElement: productos.map((item, i) => ({ '@type': 'ListItem', position: i + 1, item })) });
+    } catch (err) { console.warn('No se pudieron generar los datos estructurados', err); }
   }
   renderCatalogo();
 
