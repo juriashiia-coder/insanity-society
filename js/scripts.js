@@ -566,7 +566,7 @@
         </div>
         <div class="producto-info">
           <p class="producto-col">${esc(p.coleccion)}</p>
-          <div class="nombre-fila"><h4 class="producto-nombre">${esc(p.nombre)}</h4>${botonFav(p, 'btn-fav--inline')}</div>
+          <h4 class="producto-nombre">${esc(p.nombre)}</h4>
           <p class="producto-material">${esc(p.material)}</p>
           <p class="precio">${sinPrecio ? 'Precio por confirmar' : precioHtml(p, varIni)}</p>
           ${pct && p.oferta_hasta ? `<p class="oferta-hasta">Oferta hasta el ${esc(fechaCorta(p.oferta_hasta))}</p>` : ''}
@@ -782,6 +782,9 @@
     productoBody.innerHTML = tarjetaProducto(p, 'm');
     productoBody.firstElementChild.classList.add('producto--detalle');
     actualizarDisponibilidad(productoBody.firstElementChild, p);
+    // Favorito fijo junto a la X (no se mueve al hacer scroll)
+    const acciones = $('#productoAcciones');
+    if (acciones) { acciones.querySelector('.btn-fav')?.remove(); acciones.insertAdjacentHTML('afterbegin', botonFav(p, 'btn-fav--modal')); }
     productoModal.classList.remove('hidden');
     document.body.classList.add('no-scroll');
     productoBody.scrollTop = 0;

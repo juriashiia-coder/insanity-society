@@ -633,12 +633,21 @@ html { -webkit-tap-highlight-color: transparent; }
 /* ---------- Ventana de detalle ---------- */
 .producto-modal { width: min(940px, 100%); position: relative; overflow: hidden; }
 .producto-modal-body { overflow-y: auto; overscroll-behavior: contain; max-height: 92svh; flex: 1; }
-.producto-cerrar { position: absolute; top: .6rem; right: .6rem; z-index: 5; background: rgba(0,0,0,.6); width: 40px; height: 40px; border-radius: 50%; }
+.producto-cerrar { background: rgba(0,0,0,.6); width: 40px; height: 40px; border-radius: 50%; }
+/* Favorito y cerrar: juntos, fijos arriba a la derecha y separados de la barra de scroll */
+.producto-acciones { position: absolute; top: .7rem; right: 1.35rem; z-index: 5; display: flex; align-items: center; gap: .5rem; }
+.producto-acciones .btn-fav--modal { position: static; width: 40px; height: 40px; flex-shrink: 0; background: rgba(0,0,0,.6); }
+.producto-modal-body { scrollbar-width: thin; scrollbar-color: #444 transparent; }
+.producto-modal-body::-webkit-scrollbar { width: 8px; }
+.producto-modal-body::-webkit-scrollbar-thumb { background: #444; border-radius: 8px; }
+.producto-modal-body::-webkit-scrollbar-track { background: transparent; }
 .producto--detalle { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); border: 0; border-radius: 0; background: transparent; }
 .producto--detalle:hover { transform: none; box-shadow: none; }
 .producto--detalle .product-media { aspect-ratio: 1 / 1; align-self: start; position: sticky; top: 0; }
 .producto--detalle .producto-info { padding: 1.5rem 1.4rem 1.4rem; gap: .45rem; }
-.producto--detalle .producto-nombre { font-size: clamp(1.3rem, 2.4vw, 1.7rem); padding-right: 2.5rem; }
+.producto--detalle .producto-nombre { font-size: clamp(1.3rem, 2.4vw, 1.7rem); }
+.producto--detalle .producto-col, .producto--detalle .producto-nombre { padding-right: 6.5rem; }
+@media (max-width: 760px) { .producto--detalle .producto-col, .producto--detalle .producto-nombre { padding-right: 0; } }
 .producto--detalle .precio { font-size: 1.45rem; }
 .producto--detalle .opciones { margin-bottom: .6rem; }
 .producto--detalle .chip--color .chip-txt { display: inline; }
@@ -1143,3 +1152,22 @@ html.sin-intro #intro { display: none !important; }
 .menu-descarga button { text-align: left; background: none; border: 0; color: #eee; font: inherit; font-size: .9rem; padding: .5rem .6rem; border-radius: 8px; cursor: pointer; }
 .menu-descarga button:hover, .menu-descarga button:focus-visible { background: #2a2a2a; outline: none; }
 .menu-descarga button[disabled] { opacity: .6; cursor: progress; }
+/* En celular la foto va arriba: la etiqueta de oferta pasa a la izquierda para no chocar con ♥ y ✕ */
+@media (max-width: 760px) {
+  .producto--detalle .badge-oferta { right: auto; left: .6rem; }
+  .producto--detalle.is-agotado.con-oferta .badge-oferta { top: 2.3rem; }
+  .producto-acciones { right: .7rem; }
+}
+/* Computador: la ventana mide lo mismo que la foto (sin espacio vacío debajo);
+   si la información es más larga, se desplaza solo esa columna */
+@media (min-width: 761px) {
+  .producto--detalle .producto-info { height: 0; min-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+  .producto--detalle .producto-info::-webkit-scrollbar { width: 8px; }
+  .producto--detalle .producto-info::-webkit-scrollbar-thumb { background: #444; border-radius: 8px; }
+  .producto--detalle .product-media { position: relative; }
+}
+/* Computador: ventana de producto más grande (foto más grande y más información a la vista) */
+@media (min-width: 761px) {
+  .producto-modal { width: min(1180px, 96vw); }
+  .producto--detalle { grid-template-columns: min(54%, 90svh) minmax(0, 1fr); }
+}
